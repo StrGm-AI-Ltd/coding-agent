@@ -2,7 +2,7 @@
 
 Contributor: Andrei Andriiuk
 
-Source Code: https://github.com/StrGm-AI-Ltd/REPOSITORY
+Source Code: https://github.com/StrGm-AI-Ltd/coding-agent
 
 ## Purpose
 
