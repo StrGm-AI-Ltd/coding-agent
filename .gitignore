@@ -1,0 +1,15 @@
+# build output
+.gradle/
+build/
+*.class
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# macOS
+.DS_Store
+
+# local secrets
+.env
