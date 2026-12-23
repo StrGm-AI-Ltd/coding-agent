@@ -6,17 +6,17 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "run_id",
+    "correlation_id",
     "statement",
     "task_sandbox",
     "model",
     "limits"
   ],
   "properties": {
-    "run_id": {
-      "description": "ACE's id of the run, a UUID version 7. The agent may write it in its logs.",
+    "correlation_id": {
+      "description": "The client's id for the task, which the agent may log. ACE sends its run's id.",
       "type": "string",
-      "format": "uuid"
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     },
     "statement": {
       "description": "What the task asks for, in Markdown.",

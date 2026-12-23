@@ -13,7 +13,7 @@
         {
           "mediaType": "application/json",
           "data": {
-            "run_id": "01a2a220-faf8-72de-abb0-f23e17aadc59",
+            "correlation_id": "01a2a220-faf8-72de-abb0-f23e17aadc59",
             "statement": "# Ledger balances\n\nAdd `Ledger.balance(accountId, date)`.",
             "task_sandbox": {
               "api_address": "http://host.sandbox.internal:8091",

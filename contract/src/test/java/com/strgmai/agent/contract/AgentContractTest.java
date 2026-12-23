@@ -171,6 +171,18 @@ class AgentContractTest {
     }
 
     @Test
+    void aStatusMessageCarriesOnlyShortText() {
+        final var parts = example("examples/status-working.json")
+                .at("/result/statusUpdate/status/message/parts");
+        final var textLength = parts.valueStream()
+                .mapToInt(part -> part.path("text").asString().length())
+                .sum();
+
+        assertThat(parts.valueStream()).allSatisfy(part -> assertThat(part.has("text")).isTrue());
+        assertThat(textLength).isLessThanOrEqualTo(4_000);
+    }
+
+    @Test
     void theAgentsStatusMessageNamesItsTask() {
         final var update = example("examples/status-working.json").at("/result/statusUpdate");
         final var message = update.at("/status/message");

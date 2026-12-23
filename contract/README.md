@@ -9,6 +9,9 @@ of A2A an agent uses, and what ACE puts in them. ACE is the A2A client, and the 
 ACE still measures everything itself, at its recorded endpoint and in the task's sandbox. It never takes an agent's own
 report as a measurement.
 
+ACE is one client of the agent. From M2, a coding factory's orchestrator calls the agent too (AD7), so "the client"
+means any caller. Where a rule is ACE's alone, this page names ACE.
+
 ## 1. The agent declares the profile
 
 The agent's Agent Card lists this extension in `capabilities.extensions`, with `required: true`:
@@ -58,18 +61,27 @@ then its arguments. No shell reads it.
 LABEL com.strgm-ai.agent.command='["java", "-jar", "/agent/coding-agent.jar"]'
 ```
 
+ACE reads the label from the sandbox API. It reads the label of the exact image that the sandbox runs, named by its
+digest: the hash that names one version of an image. The value must be a JSON
+list of one or more strings, within the sandbox API's limits for a command. Anything else ends the run with an agent
+failure, and the reason says so. The label gives the image's author no new power, since that author already controls
+everything that the sandbox runs.
+
 ACE starts that command in the agent's own sandbox, with three environment variables:
 
 | Variable | What it holds |
 |---|---|
 | `A2A_PORT` | The port where the agent's A2A server listens, inside its sandbox |
 | `A2A_URL` | The address where ACE reaches the agent's JSON-RPC endpoint, such as `http://127.0.0.1:49213/a2a` |
-| `A2A_KEY` | The key that ACE sends with every request (section 6) |
+| `A2A_KEY` | The key that the client sends with every request (section 6) |
 
 The agent serves JSON-RPC at the path `/a2a`, on `A2A_PORT`, on all of its sandbox's network interfaces. The sandbox
 service connects that port to the sandbox's inbound port: the one port of the sandbox that the host machine reaches. It
 opens only on the host's loopback address (127.0.0.1, which only programs on the same machine can use). The service
 chooses the port number on the host, so the agent can't know it. That's why ACE passes `A2A_URL`.
+
+The agent's sandbox has its own network policy. The agent reaches only the recorded endpoint and the sandbox API, and
+every other connection is refused.
 
 ## 5. When the agent is ready
 
@@ -106,7 +118,7 @@ ACE calls `SendStreamingMessage` with one message. The message has one `data` pa
 
 | Field | What it holds |
 |---|---|
-| `run_id` | ACE's id of the run, which the agent may write in its logs |
+| `correlation_id` | The client's id for the task, which the agent may write in its logs. ACE sends its run's id |
 | `statement` | What the task asks for, in Markdown |
 | `task_sandbox` | The sandbox API's address, the task sandbox's id, and a sandbox key that works for that sandbox only |
 | `model` | The recorded endpoint's address, the model's name, its context limit, and a key for this run |
@@ -150,7 +162,20 @@ So no sandbox's limit ends the agent before these steps do.
 
 While it works, the agent streams status updates with the state `TASK_STATE_WORKING`. A status may carry a text message
 about the agent's progress, such as "Running the existing tests". From M1 to M4, ACE acts only on changes of state, and
-records the whole stream in the run's record. Later, M5 shows it live, and M7 reads it to explain failures.
+records the whole stream in the run's record. Later, M5 shows it live, and M7 reads it to explain failures. From M2, the
+stream's form is a promise to every client, such as an orchestrator (AD7).
+
+**What ACE records.** A status message carries only `text` parts, of at most 4,000 characters in all. ACE records at
+most 1 MiB from an agent's stream in each run. Past that, ACE keeps only the changes of state, and marks the record as
+cut. The run doesn't fail, so its work is still scored.
+
+**The agent's text is untrusted.** A model writes the status messages and the summary. The scored agent may also have
+a reason to mislead whoever reads them. So:
+
+- ACE never fetches a `url` part.
+- ACE shows the agent's text as plain text, never as Markdown or HTML.
+- ACE escapes control characters before it logs the text, so the text can't fake a log line.
+- In M7, a model reads the stream only as marked-off data. That model never sets a score or a failure mode alone.
 
 ## 11. The result
 
