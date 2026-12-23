@@ -40,7 +40,12 @@ Authorization: Bearer a2ak_EXAMPLE-not-a-real-key-00000000000000000000
             }
           }
         }
-      ]
+      ],
+      "metadata": {
+        "tag:strgm-ai.com,2026:coding-agent-contract:1": {
+          "version": "1.0"
+        }
+      }
     },
     "configuration": {
       "historyLength": 0

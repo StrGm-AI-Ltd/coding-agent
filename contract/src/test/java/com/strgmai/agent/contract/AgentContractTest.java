@@ -30,8 +30,8 @@ class AgentContractTest {
     private static final SchemaRegistry SCHEMAS = SchemaRegistry.withDialect(
             Dialects.getDraft202012()
     );
-    private static final Schema TASK = schema("schemas/coding-task-1.json");
-    private static final Schema RESULT = schema("schemas/coding-result-1.json");
+    private static final Schema TASK = schema("schemas/coding-task-1.0.json");
+    private static final Schema RESULT = schema("schemas/coding-result-1.0.json");
     private static final Pattern HEADER = Pattern.compile("([A-Za-z0-9-]+): (.*)");
 
     @Test
@@ -121,21 +121,71 @@ class AgentContractTest {
     }
 
     @Test
-    void anErrorIsntAResult() {
-        final var result = (ObjectNode) example("examples/result-artifact.json")
-                .at("/result/artifactUpdate/artifact/parts/0/data")
-                .deepCopy();
-        result.put("outcome", "ERROR");
+    void aResultFromANewerVersionIsAccepted() {
+        final var result = resultData();
+        result.put("outcome", "STUCK");
+        result.put("blocked_by", "The build needs a network that the sandbox refuses");
+
+        assertThat(errors(RESULT, result)).isEmpty();
+    }
+
+    @Test
+    void anOutcomeIsAConstant() {
+        final var result = resultData();
+        result.put("outcome", "done");
 
         assertThat(errors(RESULT, result)).isNotEmpty();
     }
 
     @Test
-    void theTaskEndsCompleted() {
+    void onlyDoneEndsCompleted() {
         final var status = example("examples/status-completed.json")
                 .at("/result/statusUpdate/status");
 
         assertThat(status.path("state").asString()).isEqualTo("TASK_STATE_COMPLETED");
+        assertThat(resultData().path("outcome").asString()).isEqualTo("DONE");
+    }
+
+    @Test
+    void theMessageNamesAVersionThatTheCardDeclares() {
+        final var declaredVersions = example("examples/agent-card.json")
+                .at("/capabilities/extensions/0/params/versions");
+        final var usedVersion = example("examples/send-task.json")
+                .at("/params/message/metadata")
+                .path(PROFILE)
+                .path("version")
+                .asString();
+
+        assertThat(strings(declaredVersions)).contains(usedVersion);
+    }
+
+    @Test
+    void theStreamStartsWithTheTask() {
+        final var task = example("examples/task-created.json").at("/result/task");
+        final var update = example("examples/status-working.json").at("/result/statusUpdate");
+
+        assertThat(task.at("/status/state").asString()).isEqualTo("TASK_STATE_SUBMITTED");
+        assertThat(task.path("id").asString()).isEqualTo(update.path("taskId").asString());
+        assertThat(task.path("contextId").asString())
+                .isEqualTo(update.path("contextId").asString());
+    }
+
+    @Test
+    void theAgentsStatusMessageNamesItsTask() {
+        final var update = example("examples/status-working.json").at("/result/statusUpdate");
+        final var message = update.at("/status/message");
+
+        assertThat(message.path("taskId").asString()).isEqualTo(update.path("taskId").asString());
+        assertThat(message.path("contextId").asString())
+                .isEqualTo(update.path("contextId").asString());
+    }
+
+    @Test
+    void theResultArtifactCarriesTheProfileAndComesWhole() {
+        final var update = example("examples/result-artifact.json").at("/result/artifactUpdate");
+
+        assertThat(strings(update.at("/artifact/extensions"))).containsExactly(PROFILE);
+        assertThat(update.path("lastChunk").asBoolean()).isTrue();
     }
 
     @Test
@@ -175,6 +225,12 @@ class AgentContractTest {
                 .filter(Matcher::matches)
                 .collect(Collectors.toMap(header -> header.group(1), header -> header.group(2)));
         return new HttpRequest(lines.getFirst().split(" ")[1], headers, parts[1]);
+    }
+
+    private static ObjectNode resultData() {
+        return (ObjectNode) example("examples/result-artifact.json")
+                .at("/result/artifactUpdate/artifact/parts/0/data")
+                .deepCopy();
     }
 
     private static ObjectNode taskData() {

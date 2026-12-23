@@ -16,8 +16,12 @@
               "summary": "Added Ledger.balance and four tests for it."
             }
           }
+        ],
+        "extensions": [
+          "tag:strgm-ai.com,2026:coding-agent-contract:1"
         ]
-      }
+      },
+      "lastChunk": true
     }
   }
 }

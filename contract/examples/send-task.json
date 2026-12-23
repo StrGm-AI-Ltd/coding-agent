@@ -32,7 +32,12 @@
             }
           }
         }
-      ]
+      ],
+      "metadata": {
+        "tag:strgm-ai.com,2026:coding-agent-contract:1": {
+          "version": "1.0"
+        }
+      }
     },
     "configuration": {
       "historyLength": 0

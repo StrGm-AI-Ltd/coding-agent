@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/StrGm-AI-Ltd/coding-agent/contract/schemas/coding-task-1.json",
-  "title": "A coding task, version 1",
+  "$id": "tag:strgm-ai.com,2026:coding-agent-contract:1.0:coding-task",
+  "title": "A coding task, version 1.0",
   "description": "The data part of the message that starts a task. Unknown fields are refused.",
   "type": "object",
   "additionalProperties": false,

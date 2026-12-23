@@ -20,7 +20,12 @@
       {
         "uri": "tag:strgm-ai.com,2026:coding-agent-contract:1",
         "description": "ACE's coding-agent contract, version 1",
-        "required": true
+        "required": true,
+        "params": {
+          "versions": [
+            "1.0"
+          ]
+        }
       }
     ]
   },

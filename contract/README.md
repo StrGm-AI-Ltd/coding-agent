@@ -19,7 +19,21 @@ tag:strgm-ai.com,2026:coding-agent-contract:1
 
 The URI's last part is the contract's major version. ACE refuses an agent whose card doesn't declare it.
 
-## 2. The binding and the headers
+## 2. Versions
+
+The URI carries the major version. Minor versions add to it without breaking older agents. Both sides negotiate the
+minor version that they use:
+
+- The card lists the minor versions that the agent supports, in the extension's `params`: `{"versions": ["1.0"]}`.
+- ACE uses the highest version that both sides support. It names that version in the message's `metadata`, under the
+  profile's URI: `{"version": "1.0"}`.
+- Each side sends a field, a state or an outcome only in a version that the other side declared.
+- The schemas carry the minor version in their names, such as `coding-task-1.0.json`.
+- The task's schema refuses unknown fields. The result's schema accepts them, and ACE records an unknown outcome as it
+  is.
+- ACE records the version in the run.
+
+## 3. The binding and the headers
 
 Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional.
 
@@ -29,12 +43,12 @@ ACE sends three HTTP headers with every request:
 |---|---|---|
 | `A2A-Version` | `1.0` | A2A reads a request without it as version 0.3 |
 | `A2A-Extensions` | `tag:strgm-ai.com,2026:coding-agent-contract:1` | It switches the profile on. An agent whose card marks the extension `required` refuses a request without it |
-| `Authorization` | `Bearer <A2A_KEY>` | Section 5 |
+| `Authorization` | `Bearer <A2A_KEY>` | Section 6 |
 
 ACE also lists the URI in its message's `extensions`, so the message says which profile its content follows.
 [`examples/send-task.http`](examples/send-task.http) shows one whole request.
 
-## 3. How ACE starts the agent
+## 4. How ACE starts the agent
 
 The agent comes as an image. An image's entry point is the program that the image starts by default. The sandbox
 doesn't run it, so the image says how to start the agent, in a label. The label's value is a JSON list: the program,
@@ -50,14 +64,14 @@ ACE starts that command in the agent's own sandbox, with three environment varia
 |---|---|
 | `A2A_PORT` | The port where the agent's A2A server listens, inside its sandbox |
 | `A2A_URL` | The address where ACE reaches the agent's JSON-RPC endpoint, such as `http://127.0.0.1:49213/a2a` |
-| `A2A_KEY` | The key that ACE sends with every request (section 5) |
+| `A2A_KEY` | The key that ACE sends with every request (section 6) |
 
 The agent serves JSON-RPC at the path `/a2a`, on `A2A_PORT`, on all of its sandbox's network interfaces. The sandbox
 service connects that port to the sandbox's inbound port: the one port of the sandbox that the host machine reaches. It
 opens only on the host's loopback address (127.0.0.1, which only programs on the same machine can use). The service
 chooses the port number on the host, so the agent can't know it. That's why ACE passes `A2A_URL`.
 
-## 4. When the agent is ready
+## 5. When the agent is ready
 
 ACE reads `/.well-known/agent-card.json` at the sandbox's inbound address until it answers, for at most 60 seconds. ACE
 calls only that address, and follows no redirect. It refuses a card over 64 KiB. Then it checks the card:
@@ -65,12 +79,12 @@ calls only that address, and follows no redirect. It refuses a card over 64 KiB.
 - the profile, as section 1 says;
 - a JSON-RPC interface whose `url` is exactly `A2A_URL`. ACE refuses a card that names any other address, because a
   hostile card could otherwise send ACE's task and keys anywhere;
-- streaming, and the key's scheme, as section 5 says.
+- streaming, and the key's scheme, as section 6 says.
 
 Last, ACE sends one request without the key, and refuses an agent that doesn't answer it with 401. If the agent fails
 one of these steps, or isn't ready in time, the run ends with an agent failure. The reason says which step.
 
-## 5. The agent's key
+## 6. The agent's key
 
 The card declares an HTTP bearer scheme: a key sent as `Authorization: Bearer <A2A_KEY>`. The rules:
 
@@ -85,10 +99,10 @@ What the key stops, and what it doesn't: other programs on the host can still co
 can't make the agent act. Programs inside the agent's own sandbox run as the same user, so they can read the key. The
 key doesn't protect the agent from its own sandbox.
 
-## 6. The task
+## 7. The task
 
 ACE calls `SendStreamingMessage` with one message. The message has one `data` part, of the media type
-`application/json`. Its content follows [`schemas/coding-task-1.json`](schemas/coding-task-1.json):
+`application/json`. Its content follows [`schemas/coding-task-1.0.json`](schemas/coding-task-1.0.json):
 
 | Field | What it holds |
 |---|---|
@@ -105,7 +119,7 @@ The key stops working when the run ends.
 An unknown field is refused, so an agent never silently misses a part of the task. A task that fails its schema gets
 the JSON-RPC error -32602, which names the failing field. No task is created, and the run ends with an agent failure.
 
-## 7. Keys never reach a record
+## 8. Keys never reach a record
 
 The task carries two keys: the sandbox key and the endpoint's key. The agent holds a third, `A2A_KEY`. Each one has a
 prefix, so a recorder or a secret scanner can find it: `sbk_`, `rek_` and `a2ak_`.
@@ -117,37 +131,104 @@ prefix, so a recorder or a secret scanner can find it: `sbk_`, `rek_` and `a2ak_
 - The agent sends each key only in an `Authorization` header, to the address that it belongs to. It never writes a
   key in a status, an artifact, a log or a prompt.
 
-## 8. Status
+## 9. Limits
+
+**Turns.** A turn is one request that the agent sends to the recorded endpoint, failed requests included. The endpoint
+counts the turns, so it counts every agent's turns the same way. After the last turn, the endpoint refuses every
+request; ACE's API defines that error. The agent then ends its task with LIMIT_REACHED (section 11).
+
+**Time.** The time limit starts when ACE sends the task. Then:
+
+1. At `time_limit_seconds`, the agent has 30 seconds more to end its task with LIMIT_REACHED and its summary.
+2. After those 30 seconds, ACE calls `CancelTask`.
+3. If the task hasn't ended 30 seconds later, ACE kills the agent's command, and the run fails with TIME_LIMIT.
+
+ACE sets the time limit of the agent's command, and of both sandboxes, to at least the agent's limit plus 60 seconds.
+So no sandbox's limit ends the agent before these steps do.
+
+## 10. Status
 
 While it works, the agent streams status updates with the state `TASK_STATE_WORKING`. A status may carry a text message
 about the agent's progress, such as "Running the existing tests". From M1 to M4, ACE acts only on changes of state, and
 records the whole stream in the run's record. Later, M5 shows it live, and M7 reads it to explain failures.
 
-## 9. The result
+## 11. The result
 
 The task ends in one of A2A's final states:
 
 | State | When | What it carries |
 |---|---|---|
-| `TASK_STATE_COMPLETED` | The agent finished, gave up, or reached a limit | One artifact, whose `data` part follows [`schemas/coding-result-1.json`](schemas/coding-result-1.json): an outcome (DONE, GAVE_UP or LIMIT_REACHED) and a summary |
-| `TASK_STATE_FAILED` | Something went wrong in the agent | A status message that says what |
-| `TASK_STATE_REJECTED` | The agent can't take the task, such as a profile version it doesn't know | A status message that says why |
+| `TASK_STATE_COMPLETED` | The agent believes that the task is done | The result artifact, with the outcome DONE and a summary |
+| `TASK_STATE_REJECTED` | The agent gave up, or reached a limit | The result artifact, with the outcome GAVE_UP or LIMIT_REACHED and a summary |
+| `TASK_STATE_REJECTED` | The agent refuses the task at the start, such as for a version that it doesn't support | No artifact. A status message says why |
+| `TASK_STATE_FAILED` | Something went wrong in the agent | A status message says what |
 | `TASK_STATE_CANCELED` | ACE cancelled the task | Nothing more |
 
-An error is never a result: a task that went wrong ends FAILED. ACE records the summary, and never scores it.
+A2A defines COMPLETED as "finished successfully", so only DONE ends it. A client that knows only A2A then reads each
+state right. An error is never a result: a task that went wrong ends FAILED.
 
-## 10. Cancelling
+ACE scores the workspace after COMPLETED, and after REJECTED with a result. It records the agent's summary, and never
+scores it.
 
-ACE calls `CancelTask`. The agent reaches `TASK_STATE_CANCELED` within 30 seconds. If it doesn't, ACE kills its
-command.
+**The result artifact** is the artifact whose `extensions` holds the profile's URI. Its one `data` part follows
+[`schemas/coding-result-1.0.json`](schemas/coding-result-1.0.json). It comes whole, in one event, with
+`lastChunk: true`, before the final status. The agent may send other artifacts. ACE records them, and doesn't read them
+in version 1.0.
 
-## 11. What version 1 leaves out
+## 12. Every state and reply
 
-- **Questions:** a version 1 agent doesn't enter `TASK_STATE_INPUT_REQUIRED`. If it does, ACE cancels the task, and the
-  run ends with an agent failure. A minor version adds answers in M5 (TK23).
-- **Pausing:** A2A has no paused state, so version 1 has no pause. M5 decides how to pause (TK10).
+The agent answers `SendStreamingMessage` with a task. The stream's first event is that task, and ACE stores the task's
+id from it ([`examples/task-created.json`](examples/task-created.json)). Then:
 
-## 12. Examples
+| What ACE sees | What ACE does |
+|---|---|
+| A reply with only a message, and no task | The run fails with an agent failure |
+| `TASK_STATE_SUBMITTED` or `TASK_STATE_WORKING` | Waits. No other state may come before the end |
+| `TASK_STATE_INPUT_REQUIRED` or `TASK_STATE_AUTH_REQUIRED`, where a task waits for input | Cancels the task. The run fails with an agent failure |
+| `TASK_STATE_UNSPECIFIED`, or a state that ACE doesn't know | Cancels the task. The run fails with an agent failure |
+| A final state | Ends the run, as section 11 says. The first final state wins |
+| Anything after a final state | Ignores it |
+| The agent's command ends before a final state | The run fails with an agent failure |
+| The stream closes before a final state | Section 14 |
+
+## 13. Cancelling, and the end of the keys
+
+ACE calls `CancelTask`, and the agent reaches `TASK_STATE_CANCELED` within 30 seconds. If it doesn't, ACE kills its
+command. If the cancel gets `TaskNotCancelableError`, the task has already ended. ACE then reads it with `GetTask`, and
+keeps its final state.
+
+At a final state, a cancel or the end of the agent's command, ACE revokes the sandbox key. It does so before it takes
+the workspace, so the agent can't change the workspace after its end. ACE also issues the sandbox key with an expiry at
+the run's time limit plus 60 seconds.
+
+## 14. Recovery
+
+A stream can break, and ACE can restart. So:
+
+- ACE stores the message's `messageId` before it sends the task. The agent treats a repeated `messageId` as the same
+  task. It streams that task again, from its current state, and never starts a second task. A2A leaves this optional,
+  and this profile makes it a duty.
+- The agent keeps every task, with its status messages and artifacts, readable through `GetTask` until its command
+  ends. A closed stream never cancels a task.
+- After a lost stream, ACE asks the sandbox API about the agent's command, then acts:
+
+| The agent's command | The task | What ACE does |
+|---|---|---|
+| Ended | Any | The run fails with an agent failure |
+| Running | Not ended | `SubscribeToTask`, to follow the task again |
+| Running | Ended | `GetTask`, to read its final state and its result |
+| Running | Unknown to the agent (`TaskNotFoundError`) | The run fails with an agent failure |
+
+ACE fills a gap in the status messages from `GetTask`'s history, and removes its own message's keys there. When it
+can't fill a gap, it marks the record. Every agent supports `SendStreamingMessage`, `GetTask`, `CancelTask` and
+`SubscribeToTask`.
+
+## 15. What version 1.0 leaves out
+
+- **Questions:** a version 1.0 agent doesn't ask questions (section 12). A minor version adds answers in M5 (TK23).
+- **Pausing:** A2A has no paused state, so version 1.0 has no pause. M5 decides how to pause (TK10).
+
+## 16. Examples
 
 The examples are what A2A sends, in its JSON-RPC binding. The build checks each `data` part against its schema.
 
@@ -156,6 +237,7 @@ The examples are what A2A sends, in its JSON-RPC binding. The build checks each 
 | [`examples/agent-card.json`](examples/agent-card.json) | An Agent Card that declares the profile, the binding and the key |
 | [`examples/send-task.http`](examples/send-task.http) | ACE's whole HTTP request that starts the task, with its headers |
 | [`examples/send-task.json`](examples/send-task.json) | The same request's body |
+| [`examples/task-created.json`](examples/task-created.json) | The stream's first event: the task |
 | [`examples/status-working.json`](examples/status-working.json) | A status update while the agent works |
 | [`examples/result-artifact.json`](examples/result-artifact.json) | The artifact that holds the result |
 | [`examples/status-completed.json`](examples/status-completed.json) | The final status |
