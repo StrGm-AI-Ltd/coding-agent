@@ -23,7 +23,8 @@
             "model": {
               "endpoint_address": "http://host.sandbox.internal:8085/runs/01a2a220-faf8-72de-abb0-f23e17aadc59/v1",
               "name": "Qwen3.8-27B",
-              "context_limit_tokens": 131072
+              "context_limit_tokens": 131072,
+              "api_key": "rek_EXAMPLE-not-a-real-key-00000000000000000000"
             },
             "limits": {
               "max_turns": 200,
@@ -32,6 +33,9 @@
           }
         }
       ]
+    },
+    "configuration": {
+      "historyLength": 0
     }
   }
 }

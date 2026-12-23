@@ -3,7 +3,7 @@
   "description": "Does a coding task in a sandbox, using a model through ACE's recorded endpoint.",
   "supportedInterfaces": [
     {
-      "url": "http://127.0.0.1:54321/a2a",
+      "url": "http://127.0.0.1:49213/a2a",
       "protocolBinding": "JSONRPC",
       "protocolVersion": "1.0"
     }

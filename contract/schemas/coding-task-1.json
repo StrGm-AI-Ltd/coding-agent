@@ -43,19 +43,22 @@
           "format": "uuid"
         },
         "sandbox_key": {
+          "description": "The sandbox contract's SandboxKey.secret, opaque here. It works only for this sandbox.",
           "type": "string",
-          "pattern": "^sbk_[A-Za-z0-9_-]{43}$"
+          "minLength": 1,
+          "maxLength": 256
         }
       }
     },
     "model": {
-      "description": "The model that the agent uses, only through ACE's recorded endpoint, which is OpenAI-compatible.",
+      "description": "The model, reached only through ACE's recorded endpoint, which is OpenAI-compatible.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "endpoint_address",
         "name",
-        "context_limit_tokens"
+        "context_limit_tokens",
+        "api_key"
       ],
       "properties": {
         "endpoint_address": {
@@ -70,6 +73,11 @@
         "context_limit_tokens": {
           "type": "integer",
           "minimum": 1
+        },
+        "api_key": {
+          "description": "This run's key for the endpoint, sent as Authorization: Bearer.",
+          "type": "string",
+          "pattern": "^rek_[A-Za-z0-9_-]{43}$"
         }
       }
     },

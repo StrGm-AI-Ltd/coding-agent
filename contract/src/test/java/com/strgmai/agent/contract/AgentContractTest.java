@@ -11,6 +11,10 @@ import com.networknt.schema.dialect.Dialects;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,6 +32,7 @@ class AgentContractTest {
     );
     private static final Schema TASK = schema("schemas/coding-task-1.json");
     private static final Schema RESULT = schema("schemas/coding-result-1.json");
+    private static final Pattern HEADER = Pattern.compile("([A-Za-z0-9-]+): (.*)");
 
     @Test
     void theTaskExampleFollowsItsSchema() {
@@ -39,6 +44,46 @@ class AgentContractTest {
         assertThat(strings(message.path("extensions"))).containsExactly(PROFILE);
         assertThat(message.at("/parts/0/mediaType").asString()).isEqualTo("application/json");
         assertThat(errors(TASK, message.at("/parts/0/data"))).isEmpty();
+    }
+
+    @Test
+    void theRequestCarriesTheVersionTheProfileAndTheKey() {
+        final var request = httpRequest("examples/send-task.http");
+
+        assertThat(request.headers()).containsEntry("A2A-Version", "1.0")
+                .containsEntry("A2A-Extensions", PROFILE);
+        assertThat(request.headers().get("Authorization")).matches("Bearer a2ak_[A-Za-z0-9_-]{43}");
+        assertThat(JSON.readTree(request.body())).isEqualTo(example("examples/send-task.json"));
+    }
+
+    @Test
+    void theRequestAsksForNoHistorySoItsKeysDontComeBack() {
+        final var configuration = example("examples/send-task.json").at("/params/configuration");
+
+        assertThat(configuration.path("historyLength").isInt()).isTrue();
+        assertThat(configuration.path("historyLength").asInt()).isZero();
+    }
+
+    @Test
+    void theCardNamesTheAddressThatAceCalls() {
+        final var request = httpRequest("examples/send-task.http");
+        final var calledAddress = "http://" + request.headers().get("Host") + request.path();
+
+        assertThat(example("examples/agent-card.json").path("supportedInterfaces").valueStream())
+                .filteredOn(agentInterface -> "JSONRPC".equals(
+                        agentInterface.path("protocolBinding").asString()
+                ))
+                .singleElement()
+                .satisfies(agentInterface -> assertThat(agentInterface.path("url").asString())
+                        .isEqualTo(calledAddress));
+    }
+
+    @Test
+    void aTaskWithoutItsEndpointKeyIsRefused() {
+        final var task = taskData();
+        ((ObjectNode) task.path("model")).remove("api_key");
+
+        assertThat(errors(TASK, task)).isNotEmpty();
     }
 
     @Test
@@ -116,6 +161,20 @@ class AgentContractTest {
                     final var httpScheme = scheme.at("/httpAuthSecurityScheme/scheme").asString();
                     assertThat(httpScheme).isEqualTo("Bearer");
                 });
+    }
+
+    private record HttpRequest(String path, Map<String, String> headers, String body) {
+    }
+
+    private static HttpRequest httpRequest(final String path) {
+        final var parts = text(path).split("\n\n", 2);
+        final var lines = parts[0].lines().toList();
+        final var headers = lines.stream()
+                .skip(1)
+                .map(HEADER::matcher)
+                .filter(Matcher::matches)
+                .collect(Collectors.toMap(header -> header.group(1), header -> header.group(2)));
+        return new HttpRequest(lines.getFirst().split(" ")[1], headers, parts[1]);
     }
 
     private static ObjectNode taskData() {
