@@ -1,0 +1,161 @@
+package com.strgmai.agent.contract;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.InputFormat;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.dialect.Dialects;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The agent contract's examples follow its JSON Schemas, and the schemas refuse what version 1 doesn't allow.
+ */
+class AgentContractTest {
+
+    private static final String PROFILE = "tag:strgm-ai.com,2026:coding-agent-contract:1";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final SchemaRegistry SCHEMAS = SchemaRegistry.withDialect(
+            Dialects.getDraft202012()
+    );
+    private static final Schema TASK = schema("schemas/coding-task-1.json");
+    private static final Schema RESULT = schema("schemas/coding-result-1.json");
+
+    @Test
+    void theTaskExampleFollowsItsSchema() {
+        final var request = example("examples/send-task.json");
+        final var message = request.path("params").path("message");
+
+        assertThat(request.path("method").asString()).isEqualTo("SendStreamingMessage");
+        assertThat(message.path("role").asString()).isEqualTo("ROLE_USER");
+        assertThat(strings(message.path("extensions"))).containsExactly(PROFILE);
+        assertThat(message.at("/parts/0/mediaType").asString()).isEqualTo("application/json");
+        assertThat(errors(TASK, message.at("/parts/0/data"))).isEmpty();
+    }
+
+    @Test
+    void aTaskWithAnUnknownFieldIsRefused() {
+        final var task = taskData();
+        task.put("priority", 1);
+
+        assertThat(errors(TASK, task)).isNotEmpty();
+    }
+
+    @Test
+    void aTaskWithoutItsSandboxKeyIsRefused() {
+        final var task = taskData();
+        ((ObjectNode) task.path("task_sandbox")).remove("sandbox_key");
+
+        assertThat(errors(TASK, task)).isNotEmpty();
+    }
+
+    @Test
+    void theAgentReportsThatItWorks() {
+        final var status = example("examples/status-working.json")
+                .at("/result/statusUpdate/status");
+
+        assertThat(status.path("state").asString()).isEqualTo("TASK_STATE_WORKING");
+        assertThat(status.at("/message/role").asString()).isEqualTo("ROLE_AGENT");
+    }
+
+    @Test
+    void theResultExampleFollowsItsSchema() {
+        final var artifact = example("examples/result-artifact.json")
+                .at("/result/artifactUpdate/artifact");
+
+        assertThat(artifact.at("/parts/0/mediaType").asString()).isEqualTo("application/json");
+        assertThat(errors(RESULT, artifact.at("/parts/0/data"))).isEmpty();
+    }
+
+    @Test
+    void anErrorIsntAResult() {
+        final var result = (ObjectNode) example("examples/result-artifact.json")
+                .at("/result/artifactUpdate/artifact/parts/0/data")
+                .deepCopy();
+        result.put("outcome", "ERROR");
+
+        assertThat(errors(RESULT, result)).isNotEmpty();
+    }
+
+    @Test
+    void theTaskEndsCompleted() {
+        final var status = example("examples/status-completed.json")
+                .at("/result/statusUpdate/status");
+
+        assertThat(status.path("state").asString()).isEqualTo("TASK_STATE_COMPLETED");
+    }
+
+    @Test
+    void theAgentCardDeclaresTheProfileTheBindingAndTheKey() {
+        final var card = example("examples/agent-card.json");
+        final var profile = card.path("capabilities")
+                .path("extensions")
+                .valueStream()
+                .filter(extension -> PROFILE.equals(extension.path("uri").asString()))
+                .findFirst();
+
+        assertThat(profile)
+                .map(extension -> extension.path("required").asBoolean())
+                .hasValue(true);
+        assertThat(card.path("supportedInterfaces").valueStream())
+                .anySatisfy(face -> {
+                    assertThat(face.path("protocolBinding").asString()).isEqualTo("JSONRPC");
+                    assertThat(face.path("protocolVersion").asString()).isEqualTo("1.0");
+                });
+        assertThat(card.at("/capabilities/streaming").asBoolean()).isTrue();
+        assertThat(card.path("securitySchemes").valueStream())
+                .anySatisfy(scheme -> {
+                    final var httpScheme = scheme.at("/httpAuthSecurityScheme/scheme").asString();
+                    assertThat(httpScheme).isEqualTo("Bearer");
+                });
+    }
+
+    private static ObjectNode taskData() {
+        return (ObjectNode) example("examples/send-task.json")
+                .at("/params/message/parts/0/data")
+                .deepCopy();
+    }
+
+    private static List<Error> errors(final Schema schema, final JsonNode instance) {
+        return schema.validate(
+                JSON.writeValueAsString(instance),
+                InputFormat.JSON,
+                executionContext -> executionContext.executionConfig(
+                        config -> config.formatAssertionsEnabled(true)
+                )
+        );
+    }
+
+    private static List<String> strings(final JsonNode array) {
+        return array.valueStream()
+                .map(JsonNode::asString)
+                .toList();
+    }
+
+    private static JsonNode example(final String path) {
+        return JSON.readTree(text(path));
+    }
+
+    private static Schema schema(final String path) {
+        return SCHEMAS.getSchema(text(path));
+    }
+
+    private static String text(final String path) {
+        try (var stream = AgentContractTest.class.getClassLoader().getResourceAsStream(path)) {
+            if (stream == null) {
+                throw new IllegalStateException("No resource " + path);
+            }
+            return new String(stream.readAllBytes(), UTF_8);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Can't read " + path, exception);
+        }
+    }
+}

@@ -1,0 +1,35 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+}
+
+// The contract's version. The extension URI, tag:strgm-ai.com,2026:coding-agent-contract:1, carries its major version
+version = '1.0.0'
+
+sourceSets {
+    main {
+        // the jar ships the JSON Schemas, under schemas/
+        resources {
+            srcDirs = ['.']
+            include 'schemas/**'
+        }
+    }
+    test {
+        resources {
+            srcDirs = ['.']
+            include 'examples/**'
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'com.networknt:json-schema-validator:3.0.9'
+    testImplementation 'tools.jackson.core:jackson-databind'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

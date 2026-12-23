@@ -1,0 +1,23 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "artifactUpdate": {
+      "taskId": "01a2a221-066a-76c3-9485-65ea175425b0",
+      "contextId": "01a2a221-066b-72b2-aac4-c8a1cd06e536",
+      "artifact": {
+        "artifactId": "01a2a246-b644-76d9-a33d-4c7d69ca5448",
+        "name": "result",
+        "parts": [
+          {
+            "mediaType": "application/json",
+            "data": {
+              "outcome": "DONE",
+              "summary": "Added Ledger.balance and four tests for it."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

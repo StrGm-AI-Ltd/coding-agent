@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'coding-agent'
+// The agent contract: its README, JSON Schemas and examples live in contract/, at the paths the plan gave them
+include 'agent-contract'
+project(':agent-contract').projectDir = file('contract')

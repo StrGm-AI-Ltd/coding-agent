@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/StrGm-AI-Ltd/coding-agent/contract/schemas/coding-task-1.json",
+  "title": "A coding task, version 1",
+  "description": "The data part of the message that starts a task. Unknown fields are refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "statement",
+    "task_sandbox",
+    "model",
+    "limits"
+  ],
+  "properties": {
+    "run_id": {
+      "description": "ACE's id of the run, a UUID version 7. The agent may write it in its logs.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "statement": {
+      "description": "What the task asks for, in Markdown.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000
+    },
+    "task_sandbox": {
+      "description": "The sandbox API's address, the task sandbox's id, and its sandbox key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_address",
+        "sandbox_id",
+        "sandbox_key"
+      ],
+      "properties": {
+        "api_address": {
+          "type": "string",
+          "format": "uri"
+        },
+        "sandbox_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sandbox_key": {
+          "type": "string",
+          "pattern": "^sbk_[A-Za-z0-9_-]{43}$"
+        }
+      }
+    },
+    "model": {
+      "description": "The model that the agent uses, only through ACE's recorded endpoint, which is OpenAI-compatible.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint_address",
+        "name",
+        "context_limit_tokens"
+      ],
+      "properties": {
+        "endpoint_address": {
+          "type": "string",
+          "format": "uri"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "context_limit_tokens": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "limits": {
+      "description": "The agent stops at the first limit it reaches, with LIMIT_REACHED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_turns",
+        "time_limit_seconds"
+      ],
+      "properties": {
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "time_limit_seconds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}
