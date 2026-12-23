@@ -1,32 +1,42 @@
 plugins {
     id 'java-library'
-    id 'io.spring.dependency-management'
+    id 'com.google.protobuf' version '0.10.1'
 }
 
-// The contract's version. The extension URI, tag:strgm-ai.com,2026:coding-agent-contract:1, carries its major version
-version = '1.0.0'
+// The contract's version comes from one place: the title of its README, "# The agent contract, version 1.0.0".
+// AgentContractTest checks that the extension's URI and the schemas' names agree with it.
+version = (file('README.md').readLines().first() =~ /version (\d+\.\d+\.\d+)$/)[0][1]
 
 sourceSets {
     main {
-        // the jar ships the JSON Schemas, under schemas/
+        // the jar holds the README, the schemas and the examples: ACE serves them (HD56), and both sides test with them
         resources {
             srcDirs = ['.']
-            include 'schemas/**'
+            include 'README.md', 'schemas/**', 'examples/**'
         }
     }
-    test {
-        resources {
-            srcDirs = ['.']
-            include 'examples/**'
-        }
+}
+
+// A2A's proto (src/test/proto) is compiled for the tests only, to check each example's A2A part.
+// protoc matches the protobuf version that built proto-google-common-protos 2.83.0 (4.33.6): a newer
+// protoc emits code that calls classes the older jar doesn't have
+protobuf {
+    protoc {
+        artifact = 'com.google.protobuf:protoc:4.33.6'
     }
 }
 
 dependencies {
-    testImplementation 'com.networknt:json-schema-validator:3.0.9'
-    testImplementation 'tools.jackson.core:jackson-databind'
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation platform('tools.jackson:jackson-bom:3.3.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
-    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testImplementation 'tools.jackson.core:jackson-databind'
+    testImplementation 'com.networknt:json-schema-validator:3.0.9'
+    testImplementation 'com.google.protobuf:protobuf-java:4.33.6'
+    testImplementation 'com.google.protobuf:protobuf-java-util:4.33.6'
+    // google/api/*.proto, which a2a.proto imports, with their compiled classes
+    testImplementation 'com.google.api.grpc:proto-google-common-protos:2.83.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

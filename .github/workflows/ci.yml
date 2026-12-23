@@ -1,5 +1,5 @@
-# CI builds the project on every pull request and on main. The build checks every example of the agent contract against
-# its JSON Schemas. Coverage (Codecov), mutation tests (PIT) and CodeQL join when the agent's first code does.
+# CI builds the project on every pull request and on main. The build checks the agent contract's examples against its
+# JSON Schemas and A2A's proto. Codecov, PIT, CodeQL and NullAway join with the agent's first code (issue #2).
 name: CI
 
 on:

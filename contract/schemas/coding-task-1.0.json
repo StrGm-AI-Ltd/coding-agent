@@ -14,18 +14,13 @@
   ],
   "properties": {
     "correlation_id": {
-      "description": "The client's id for the task, which the agent may log. ACE sends its run's id.",
-      "type": "string",
-      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+      "$ref": "#/$defs/CorrelationId"
     },
     "statement": {
-      "description": "What the task asks for, in Markdown.",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200000
+      "$ref": "#/$defs/Statement"
     },
     "task_sandbox": {
-      "description": "The sandbox API's address, the task sandbox's id, and its sandbox key.",
+      "description": "Where the agent's commands run.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -35,18 +30,13 @@
       ],
       "properties": {
         "api_address": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/Address"
         },
         "sandbox_id": {
-          "type": "string",
-          "format": "uuid"
+          "$ref": "#/$defs/SandboxId"
         },
         "sandbox_key": {
-          "description": "The sandbox contract's SandboxKey.secret, opaque here. It works only for this sandbox.",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+          "$ref": "#/$defs/SandboxKey"
         }
       }
     },
@@ -62,27 +52,21 @@
       ],
       "properties": {
         "endpoint_address": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/Address"
         },
         "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+          "$ref": "#/$defs/ModelName"
         },
         "context_limit_tokens": {
-          "type": "integer",
-          "minimum": 1
+          "$ref": "#/$defs/ContextLimitTokens"
         },
         "api_key": {
-          "description": "This run's key for the endpoint, sent as Authorization: Bearer.",
-          "type": "string",
-          "pattern": "^rek_[A-Za-z0-9_-]{43}$"
+          "$ref": "#/$defs/EndpointKey"
         }
       }
     },
     "limits": {
-      "description": "The agent stops at the first limit it reaches, with LIMIT_REACHED.",
+      "description": "The agent stops at the first limit it reaches, and ends its task with LIMIT_REACHED.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -91,14 +75,101 @@
       ],
       "properties": {
         "max_turns": {
-          "type": "integer",
-          "minimum": 1
+          "$ref": "#/$defs/MaxTurns"
         },
         "time_limit_seconds": {
-          "type": "integer",
-          "minimum": 1
+          "$ref": "#/$defs/TimeLimitSeconds"
         }
       }
+    }
+  },
+  "$defs": {
+    "CorrelationId": {
+      "description": "The client's id for the task, which the agent may log. ACE sends its run's id.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+      "examples": [
+        "01a2a220-faf8-72de-abb0-f23e17aadc59"
+      ]
+    },
+    "Statement": {
+      "description": "What the task asks for, in Markdown. At most 200,000 characters: about 50,000 tokens.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000,
+      "examples": [
+        "# Ledger balances\n\nAdd `Ledger.balance(accountId, date)`."
+      ]
+    },
+    "Address": {
+      "description": "An http or https address, of at most 2,048 characters. Plain http only on the host.",
+      "type": "string",
+      "pattern": "^https?://[^\\s/?#]+(/[^\\s?#]*)?$",
+      "maxLength": 2048,
+      "examples": [
+        "http://host.sandbox.internal:8091"
+      ]
+    },
+    "SandboxId": {
+      "description": "The task sandbox's id, a UUID in lowercase, as the sandbox API gives it.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "examples": [
+        "01a2a220-ff94-7d39-a9be-71552825a585"
+      ]
+    },
+    "SandboxKey": {
+      "description": "The sandbox contract's SandboxKey.secret, opaque here, for this sandbox only.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "examples": [
+        "sbk_EXAMPLE-not-a-real-key-00000000000000000000"
+      ]
+    },
+    "ModelName": {
+      "description": "The model's name, as the endpoint lists it. At most 256 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "examples": [
+        "Qwen3.8-27B"
+      ]
+    },
+    "ContextLimitTokens": {
+      "description": "The largest prompt that the model takes, in tokens. At most 10,000,000.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000,
+      "examples": [
+        131072
+      ]
+    },
+    "EndpointKey": {
+      "description": "This run's key for the endpoint, sent as Authorization: Bearer. It ends with the run.",
+      "type": "string",
+      "pattern": "^rek_[A-Za-z0-9_-]{43}$",
+      "examples": [
+        "rek_EXAMPLE-not-a-real-key-00000000000000000000"
+      ]
+    },
+    "MaxTurns": {
+      "description": "The most requests the agent may send to the endpoint. At most 100,000.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "examples": [
+        200
+      ]
+    },
+    "TimeLimitSeconds": {
+      "description": "Seconds from the task's start. At most 172,800: the sandbox's longest command.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 172800,
+      "examples": [
+        3600
+      ]
     }
   }
 }

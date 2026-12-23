@@ -1,7 +1,7 @@
 # The agent contract, version 1.0.0
 
-How ACE gives a coding agent a task, follows its work, and gets its result. Any agent can follow it, in any language:
-ACE's own coding agent, and an agent that a harness developer brings.
+This page says how ACE gives a coding agent a task, follows its work, and gets its result. Any agent can follow it,
+in any language: ACE's own coding agent, and an agent that a harness developer brings.
 
 The contract is a profile of [A2A](https://a2a-protocol.org), version 1.0. It doesn't change A2A. It says which parts
 of A2A an agent uses, and what ACE puts in them. ACE is the A2A client, and the agent is the A2A server.
@@ -38,7 +38,11 @@ minor version that they use:
 
 ## 3. The binding and the headers
 
-Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional.
+Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional. A2A's README
+lists six official SDKs: Python, Go, JavaScript, Java, .NET and Rust. The Java SDK's client speaks JSON-RPC.
+
+The addresses use plain `http`, because the traffic never leaves the host machine. A2A asks for TLS in production (its
+section 7.1). If a later milestone moves an address off the host, that address needs TLS.
 
 ACE sends three HTTP headers with every request:
 
@@ -128,7 +132,8 @@ The recorded endpoint is OpenAI-compatible. The agent sends the run's key to it 
 as OpenAI-compatible clients already do. The endpoint finds the run by its key, and checks the key against the address.
 The key stops working when the run ends.
 
-An unknown field is refused, so an agent never silently misses a part of the task. A task that fails its schema gets
+The schema gives each field a description, an example and its limits, with the reason for each limit. An unknown
+field is refused, so an agent never silently misses a part of the task. A task that fails its schema gets
 the JSON-RPC error -32602, which names the failing field. No task is created, and the run ends with an agent failure.
 
 ## 8. Keys never reach a record
@@ -251,11 +256,13 @@ can't fill a gap, it marks the record. Every agent supports `SendStreamingMessag
 ## 15. What version 1.0 leaves out
 
 - **Questions:** a version 1.0 agent doesn't ask questions (section 12). A minor version adds answers in M5 (TK23).
-- **Pausing:** A2A has no paused state, so version 1.0 has no pause. M5 decides how to pause (TK10).
+- **Pausing:** A2A has no paused state, so version 1.0 has no pause. M5 decides how to pause (TK10). M14 then lets an
+  operator change a paused job's next tasks (HD23).
 
 ## 16. Examples
 
-The examples are what A2A sends, in its JSON-RPC binding. The build checks each `data` part against its schema.
+The examples are what A2A sends, in its JSON-RPC binding. The build checks each one, as the end of this section
+says.
 
 | File | What it shows |
 |---|---|
@@ -267,5 +274,6 @@ The examples are what A2A sends, in its JSON-RPC binding. The build checks each 
 | [`examples/result-artifact.json`](examples/result-artifact.json) | The artifact that holds the result |
 | [`examples/status-completed.json`](examples/status-completed.json) | The final status |
 
-`./gradlew build` runs those checks. It needs Java 21. The `agent-contract` jar holds the schemas, at the contract's
-version.
+`./gradlew build` checks every example. It checks each `data` part against its schema, and each A2A part against A2A's
+proto, version 1.0.0, kept in [`src/test/proto`](src/test/proto). It needs Java 21. The `coding-agent-contract` jar
+holds this page, the schemas and the examples, at the contract's version, which comes from this page's title.
