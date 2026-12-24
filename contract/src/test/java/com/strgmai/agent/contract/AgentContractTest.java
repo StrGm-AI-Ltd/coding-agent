@@ -333,10 +333,10 @@ class AgentContractTest {
                         "maximum at /limits/max_turns"
                 ),
                 arguments(
-                        "over 48 hours",
+                        "a time limit past 172,680 seconds",
                         "/limits",
                         "time_limit_seconds",
-                        172_801,
+                        172_681,
                         "maximum at /limits/time_limit_seconds"
                 )
         );

@@ -38,7 +38,8 @@ minor version that they use:
 
 ## 3. The binding and the headers
 
-Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional. A2A's README
+Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional, and ACE doesn't
+use them. A2A's README
 lists six official SDKs: Python, Go, JavaScript, Java, .NET and Rust. The Java SDK's client speaks JSON-RPC.
 
 The addresses use plain `http`, because the traffic never leaves the host machine. A2A asks for TLS in production (its
@@ -90,12 +91,17 @@ every other connection is refused.
 ## 5. When the agent is ready
 
 ACE reads `/.well-known/agent-card.json` at the sandbox's inbound address until it answers, for at most 60 seconds. ACE
-calls only that address, and follows no redirect. It refuses a card over 64 KiB. Then it checks the card:
+reads the card with its own client: it follows no redirect, and refuses a card over 64 KiB. The Java SDK's card
+reader follows a redirect and has no size limit, so ACE doesn't use it. Then ACE checks the card:
 
 - the profile, as section 1 says;
-- a JSON-RPC interface whose `url` is exactly `A2A_URL`. ACE refuses a card that names any other address, because a
-  hostile card could otherwise send ACE's task and keys anywhere;
+- a JSON-RPC interface whose `url` is exactly `A2A_URL`. Any other interface must have `A2A_URL`'s scheme, host and
+  port. ACE refuses any other card;
 - streaming, and the key's scheme, as section 6 says.
+
+**ACE never uses an address from the card.** It builds its client on `A2A_URL`, and calls only the sandbox's inbound
+address. A hostile card could otherwise send ACE's task and keys anywhere. For example, the A2A Java SDK uses the first
+JSON-RPC interface on a card, so a card with two could choose the address.
 
 Last, ACE sends one request without the key, and refuses an agent that doesn't answer it with 401. If the agent fails
 one of these steps, or isn't ready in time, the run ends with an agent failure. The reason says which step.
@@ -154,14 +160,18 @@ prefix, so a recorder or a secret scanner can find it: `sbk_`, `rek_` and `a2ak_
 counts the turns, so it counts every agent's turns the same way. After the last turn, the endpoint refuses every
 request; ACE's API defines that error. The agent then ends its task with LIMIT_REACHED (section 11).
 
-**Time.** The time limit starts when ACE sends the task. Then:
+**Time.** The agent's deadline is the moment when ACE sends the task, plus `time_limit_seconds`. Every other limit
+counts from that one moment:
 
-1. At `time_limit_seconds`, the agent has 30 seconds more to end its task with LIMIT_REACHED and its summary.
+1. At the agent's deadline, the agent has 30 seconds more to end its task with LIMIT_REACHED and its summary.
 2. After those 30 seconds, ACE calls `CancelTask`.
-3. If the task hasn't ended 30 seconds later, ACE kills the agent's command, and the run fails with TIME_LIMIT.
+3. If the task hasn't ended 30 seconds later, ACE kills the agent's command, and the run fails with TIME_LIMIT. A task
+   that ends CANCELED after that cancel gives TIME_LIMIT too.
 
-ACE sets the time limit of the agent's command, and of both sandboxes, to at least the agent's limit plus 60 seconds.
-So no sandbox's limit ends the agent before these steps do.
+The agent's command, and both sandboxes, live at least until the agent's deadline plus 60 seconds. They start earlier,
+so ACE sets each one's limit from that moment, not as a plain duration. The sandbox key expires then too. That's why
+`time_limit_seconds` is at most 172,680: the sandbox API's longest command, 172,800 seconds, less two margins. The
+first is 60 seconds of waiting for the card, and the second is the 60 seconds after the deadline.
 
 ## 10. Status
 
@@ -197,8 +207,22 @@ The task ends in one of A2A's final states:
 A2A defines COMPLETED as "finished successfully", so only DONE ends it. A client that knows only A2A then reads each
 state right. An error is never a result: a task that went wrong ends FAILED.
 
-ACE scores the workspace after COMPLETED, and after REJECTED with a result. It records the agent's summary, and never
-scores it.
+**ACE scores only one valid result that matches its state:** COMPLETED with DONE, or REJECTED with GAVE_UP or
+LIMIT_REACHED. Every other end fails the run with an agent failure, and ACE records what it got. Examples: no result,
+or a result that fails its schema. A state and an outcome that disagree, or an outcome that the agreed version doesn't
+define. Two results, a result in chunks, or a result after the final status. ACE records the agent's summary, and
+never scores it.
+
+**The run's cause comes from ACE's own evidence,** whatever the agent's end. The causes come in this order:
+
+1. SERVING_FAILURE: the recorded endpoint saw the model server crash, run out of memory or restart (TK54). One exchange
+   that ended with an error isn't enough.
+2. SANDBOX_FAILURE: a sandbox ended FAILED, or the agent's command was LOST.
+3. ACE_FAILURE: ACE itself failed, for example when a sandbox stopped because its lease lapsed.
+4. TIME_LIMIT, as section 9 says.
+5. AGENT_FAILURE: the agent failed, as this page says.
+
+So a run whose model server crashed isn't scored, even if the agent then reported GAVE_UP.
 
 **The result artifact** is the artifact whose `extensions` holds the profile's URI. Its one `data` part follows
 [`schemas/coding-result-1.0.json`](schemas/coding-result-1.0.json). It comes whole, in one event, with
@@ -218,7 +242,7 @@ id from it ([`examples/task-created.json`](examples/task-created.json)). Then:
 | `TASK_STATE_UNSPECIFIED`, or a state that ACE doesn't know | Cancels the task. The run fails with an agent failure |
 | A final state | Ends the run, as section 11 says. The first final state wins |
 | Anything after a final state | Ignores it |
-| The agent's command ends before a final state | The run fails with an agent failure |
+| The agent's command ends by itself, at any time | The run fails with an agent failure, unless section 11's evidence names another cause |
 | The stream closes before a final state | Section 14 |
 
 ## 13. Cancelling, and the end of the keys
@@ -229,17 +253,20 @@ keeps its final state.
 
 At a final state, a cancel or the end of the agent's command, ACE revokes the sandbox key. It does so before it takes
 the workspace, so the agent can't change the workspace after its end. ACE also issues the sandbox key with an expiry at
-the run's time limit plus 60 seconds.
+the agent's deadline plus 60 seconds.
 
 ## 14. Recovery
 
-A stream can break, and ACE can restart. So:
+A stream can break. So:
 
 - ACE stores the message's `messageId` before it sends the task. The agent treats a repeated `messageId` as the same
   task. It streams that task again, from its current state, and never starts a second task. A2A leaves this optional,
   and this profile makes it a duty.
 - The agent keeps every task, with its status messages and artifacts, readable through `GetTask` until its command
   ends. A closed stream never cancels a task.
+- **The agent's command keeps running after its task's final state,** and keeps answering `GetTask`, until the client
+  ends it. ACE ends the command after it stores the final state and the result. So a command that ends by itself is
+  always an agent failure, unless section 11's evidence names another cause.
 - After a lost stream, ACE asks the sandbox API about the agent's command, then acts:
 
 | The agent's command | The task | What ACE does |
@@ -252,6 +279,10 @@ A stream can break, and ACE can restart. So:
 ACE fills a gap in the status messages from `GetTask`'s history, and removes its own message's keys there. When it
 can't fill a gap, it marks the record. Every agent supports `SendStreamingMessage`, `GetTask`, `CancelTask` and
 `SubscribeToTask`.
+
+**A restart of ACE:** in M1, it fails the runs in flight, with ACE_FAILURE. Recovery after a restart comes in M5 (TK10,
+TK51), when ACE keeps `A2A_KEY` encrypted. The agent's duties don't change for it. Recovery after a lost stream works
+in M1, because ACE still holds the key.
 
 ## 15. What version 1.0 leaves out
 
