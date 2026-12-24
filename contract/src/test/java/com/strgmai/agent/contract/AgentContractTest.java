@@ -4,17 +4,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import com.google.api.FieldBehavior;
-import com.google.api.FieldBehaviorProto;
-import com.google.lf.a2a.v1.AgentCard;
-import com.google.lf.a2a.v1.SendMessageRequest;
-import com.google.lf.a2a.v1.StreamResponse;
-import com.google.protobuf.Descriptors.FieldDescriptor;
-import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
-import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.Message;
-import com.google.protobuf.util.JsonFormat;
 import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Dialects;
 import java.io.IOException;
@@ -49,7 +40,19 @@ class AgentContractTest {
     private static final Schema RESULT_SCHEMA = schema("schemas/coding-result-1.0.json");
     private static final Pattern HEADER = Pattern.compile("([A-Za-z0-9-]+): (.*)");
     private static final Pattern TITLE_VERSION = Pattern.compile("version (\\d+)\\.(\\d+)\\.\\d+$");
-    private static final JsonFormat.Parser A2A_PARSER = JsonFormat.parser();
+    // our corrected copy of A2A 1.0's JSON Schema: src/test/resources/a2a/README.md says how it was made
+    private static final String A2A_SCHEMA_ID =
+            "tag:strgm-ai.com,2026:coding-agent-contract:a2a-1.0";
+    private static final SchemaRegistry A2A_SCHEMA_REGISTRY = SchemaRegistry.withDialect(
+            Dialects.getDraft202012(),
+            builder -> builder.schemas(Map.of(A2A_SCHEMA_ID, resourceText("a2a/a2a-1.0.json")))
+    );
+    private static final Schema A2A_SEND_MESSAGE_REQUEST = a2aSchema("SendMessageRequest");
+    private static final Schema A2A_STREAM_RESPONSE = a2aSchema("StreamResponse");
+    private static final Schema A2A_AGENT_CARD = a2aSchema("AgentCard");
+    // what the corrections put in: a2a.proto v1.0.0's REQUIRED marks, and its oneof groups
+    private static final int A2A_REQUIRED_FIELDS = 61;
+    private static final int A2A_ONEOF_GROUPS = 5;
 
     private static final JsonNode AGENT_CARD = example("examples/agent-card.json");
     private static final JsonNode SEND_TASK_REQUEST = example("examples/send-task.json");
@@ -365,12 +368,11 @@ class AgentContractTest {
     @MethodSource("streamEvents")
     void eachStreamEventIsAnA2aStreamResponse(final String path) {
         final var response = example(path);
-        final var streamResponse = a2aMessage(response.path("result"), StreamResponse.newBuilder());
 
         assertThat(response.path("jsonrpc").asString()).isEqualTo("2.0");
         assertThat(response.path("id").asString())
                 .isEqualTo(SEND_TASK_REQUEST.path("id").asString());
-        assertThat(missingRequiredFields(streamResponse, "")).isEmpty();
+        assertThat(validationErrors(A2A_STREAM_RESPONSE, response.path("result"))).isEmpty();
     }
 
     static Stream<String> streamEvents() {
@@ -384,31 +386,68 @@ class AgentContractTest {
 
     @Test
     void theRequestIsAnA2aSendMessageRequest() {
-        final var request = a2aMessage(
-                SEND_TASK_REQUEST.path("params"),
-                SendMessageRequest.newBuilder()
-        );
+        final var params = SEND_TASK_REQUEST.path("params");
 
-        assertThat(missingRequiredFields(request, "")).isEmpty();
+        assertThat(validationErrors(A2A_SEND_MESSAGE_REQUEST, params)).isEmpty();
     }
 
     @Test
     void theCardIsAnA2aAgentCard() {
-        final var card = a2aMessage(AGENT_CARD, AgentCard.newBuilder());
+        assertThat(validationErrors(A2A_AGENT_CARD, AGENT_CARD)).isEmpty();
+    }
 
-        assertThat(missingRequiredFields(card, "")).isEmpty();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedMessages")
+    void theA2aCheckRefuses(
+            final String change,
+            final String pointer,
+            final String field,
+            final Object value,
+            final String expectedError
+    ) {
+        final var params = (ObjectNode) SEND_TASK_REQUEST.path("params").deepCopy();
+        changed((ObjectNode) params.at(pointer), field, value);
+
+        assertThat(validationErrors(A2A_SEND_MESSAGE_REQUEST, params)).contains(expectedError);
+    }
+
+    static Stream<Arguments> refusedMessages() {
+        return Stream.of(
+                arguments("no messageId", "/message", "messageId", null, "required at /message"),
+                arguments(
+                        "a proto field name",
+                        "/message/parts/0",
+                        "media_type",
+                        "application/json",
+                        "additionalProperties at /message/parts/0"
+                ),
+                arguments("an enum number", "/message", "role", 1, "enum at /message/role"),
+                arguments(
+                        "a part with two contents",
+                        "/message/parts/0",
+                        "text",
+                        "a second content",
+                        "oneOf at /message/parts/0"
+                )
+        );
     }
 
     @Test
-    void theA2aCheckRefusesAnUnknownFieldAndAMissingRequiredOne() {
-        final var params = (ObjectNode) SEND_TASK_REQUEST.path("params").deepCopy();
-        final var message = (ObjectNode) params.path("message");
-        message.remove("messageId");
-        final var request = a2aMessage(params, SendMessageRequest.newBuilder());
+    void theCorrectedCopyKeepsItsCorrections() {
+        final var definitions = example("a2a/a2a-1.0.json").path("$defs");
+        final var requiredFields = definitions.valueStream()
+                .mapToInt(definition -> definition.path("required").size())
+                .sum();
+        final var oneofGroups = definitions.valueStream()
+                .filter(definition -> definition.has("oneOf"))
+                .count();
+        final var protoNameEntries = definitions.valueStream()
+                .filter(definition -> definition.has("patternProperties"))
+                .count();
 
-        assertThat(missingRequiredFields(request, "")).containsExactly("/message/messageId");
-        message.put("message_identifier", "01a2a221-066a-76c3-9485-65ea175425b0");
-        assertThat(parseFailure(params)).contains("message_identifier");
+        assertThat(requiredFields).isEqualTo(A2A_REQUIRED_FIELDS);
+        assertThat(oneofGroups).isEqualTo(A2A_ONEOF_GROUPS);
+        assertThat(protoNameEntries).isZero();
     }
 
     private record HttpRequest(String path, Map<String, String> headers, String body) {
@@ -460,59 +499,9 @@ class AgentContractTest {
         return pointer.isEmpty() ? "/" : pointer;
     }
 
-    /** The A2A message that a JSON node holds, parsed strictly: an unknown field fails. */
-    private static Message a2aMessage(final JsonNode node, final Message.Builder builder) {
-        try {
-            A2A_PARSER.merge(JSON_MAPPER.writeValueAsString(node), builder);
-            return builder.build();
-        } catch (InvalidProtocolBufferException exception) {
-            final var typeName = builder.getDescriptorForType().getName();
-            throw new AssertionError("Not an A2A " + typeName, exception);
-        }
-    }
-
-    private static String parseFailure(final JsonNode params) {
-        try {
-            final var json = JSON_MAPPER.writeValueAsString(params);
-            A2A_PARSER.merge(json, SendMessageRequest.newBuilder());
-            return "";
-        } catch (InvalidProtocolBufferException exception) {
-            return exception.getMessage();
-        }
-    }
-
-    /** The JSON path of each field that a2a.proto marks REQUIRED and the message leaves unset. */
-    private static Stream<String> missingRequiredFields(final Message message, final String path) {
-        final var missingHere = message.getDescriptorForType().getFields().stream()
-                .filter(field -> field.getOptions()
-                        .getExtension(FieldBehaviorProto.fieldBehavior)
-                        .contains(FieldBehavior.REQUIRED))
-                .filter(field -> !isSet(message, field))
-                .map(field -> path + "/" + field.getJsonName());
-        final var missingBelow = message.getAllFields().entrySet().stream()
-                .filter(entry -> entry.getKey().getJavaType() == JavaType.MESSAGE)
-                .flatMap(entry -> nestedMessages(entry.getKey(), entry.getValue())
-                        .flatMap(nested -> missingRequiredFields(
-                                nested,
-                                path + "/" + entry.getKey().getJsonName()
-                        )));
-        return Stream.concat(missingHere, missingBelow);
-    }
-
-    private static boolean isSet(final Message message, final FieldDescriptor field) {
-        if (field.isRepeated()) {
-            return message.getRepeatedFieldCount(field) > 0;
-        }
-        if (field.hasPresence()) {
-            return message.hasField(field);
-        }
-        return !message.getField(field).equals(field.getDefaultValue());
-    }
-
-    private static Stream<Message> nestedMessages(final FieldDescriptor field, final Object value) {
-        return field.isRepeated()
-                ? ((List<?>) value).stream().map(Message.class::cast)
-                : Stream.of((Message) value);
+    private static Schema a2aSchema(final String definition) {
+        final var location = SchemaLocation.of(A2A_SCHEMA_ID + "#/$defs/" + definition);
+        return A2A_SCHEMA_REGISTRY.getSchema(location);
     }
 
     private static List<String> textValues(final JsonNode array) {

@@ -9,7 +9,7 @@ It's designed as part of ACE v2: see [ACE v2 Domain Model][design].
 
 How ACE gives this agent, or any other, a task and gets its result. It's a profile of A2A 1.0, described in
 [`contract/README.md`](contract/README.md), with its JSON Schemas and examples. `./gradlew build` checks every example
-against the contract's schemas and A2A's proto. It needs Java 21.
+against the contract's schemas, and against a corrected copy of A2A's JSON Schema. It needs Java 21.
 
 ## License
 
@@ -20,8 +20,8 @@ The coding agent is source-available under [the Prosperity Public License 3.0.0]
 - **A thirty-day trial for commercial use:** one trial per company, for all its personnel.
 - **After the trial, commercial use needs a commercial license:** see [strgm-ai.com](https://strgm-ai.com).
 
-Third-party files keep their own licenses. Gradle's wrapper (`gradlew`, `gradlew.bat` and `gradle/wrapper/`) and A2A's
-proto (`contract/src/test/proto/a2a.proto`) are under the Apache License 2.0, and each dependency is under its own
-license.
+Third-party files keep their own licenses. Gradle's wrapper (`gradlew`, `gradlew.bat` and `gradle/wrapper/`) and the
+corrected copy of A2A's JSON Schema (`contract/src/test/resources/a2a/`) are under the Apache License 2.0. Each
+dependency is under its own license.
 
 [design]: https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation/wiki/ACE-v2-Domain-Model

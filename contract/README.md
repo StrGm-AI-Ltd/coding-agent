@@ -274,6 +274,7 @@ says.
 | [`examples/result-artifact.json`](examples/result-artifact.json) | The artifact that holds the result |
 | [`examples/status-completed.json`](examples/status-completed.json) | The final status |
 
-`./gradlew build` checks every example. It checks each `data` part against its schema, and each A2A part against A2A's
-proto, version 1.0.0, kept in [`src/test/proto`](src/test/proto). It needs Java 21. The `coding-agent-contract` jar
+`./gradlew build` checks every example. It checks each `data` part against its schema. It checks each A2A part
+against a corrected copy of A2A 1.0's JSON Schema, kept in [`src/test/resources/a2a`](src/test/resources/a2a) with
+the reasons for each correction. It needs Java 21. The `coding-agent-contract` jar
 holds this page, the schemas and the examples, at the contract's version, which comes from this page's title.
