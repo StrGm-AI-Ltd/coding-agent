@@ -240,7 +240,9 @@ never scores it.
 
 1. SERVING_FAILURE: the recorded endpoint saw the model server crash, run out of memory or restart (TK54). One exchange
    that ended with an error isn't enough.
-2. SANDBOX_FAILURE: a sandbox ended FAILED, or the agent's command was LOST.
+2. SANDBOX_FAILURE: a sandbox ended FAILED, or the agent's command was LOST. One exception: the agent's sandbox
+   failed with `IMAGE_LABELS_TOO_LARGE`. Then the agent image's author is at fault, so the run fails with AGENT_FAILURE.
+   On the task sandbox, whose image comes with the scenario, that reason stays a SANDBOX_FAILURE.
 3. ACE_FAILURE: ACE itself failed, for example when a sandbox stopped because its lease lapsed.
 4. TIME_LIMIT, as section 9 says.
 5. AGENT_FAILURE: the agent failed, as this page says.
