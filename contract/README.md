@@ -28,8 +28,8 @@ The URI carries the major version. Minor versions add to it without breaking old
 minor version that they use:
 
 - The card lists the minor versions that the agent supports, in the extension's `params`: `{"versions": ["1.0"]}`.
-- ACE uses the highest version that both sides support. It names that version in the message's `metadata`, under the
-  profile's URI: `{"version": "1.0"}`.
+- The client uses the highest version that both sides support. It names that version in the message's `metadata`,
+  under the profile's URI: `{"version": "1.0"}`.
 - Each side sends a field, a state or an outcome only in a version that the other side declared.
 - The card's `params.versions` is a list of `1.n` strings that shares at least one version with ACE. Otherwise the
   run fails before ACE sends the task.
@@ -39,17 +39,18 @@ minor version that they use:
 - The task's schema refuses unknown fields. The result's schema accepts them, and ACE records an unknown outcome as it
   is.
 - ACE records the version in the run.
+- A patch version, such as 1.0.1, changes only this page's text and the examples.
 
 ## 3. The binding and the headers
 
 Every agent supports A2A's JSON-RPC binding, with `protocolVersion` 1.0. Other bindings are optional, and ACE doesn't
 use them. A2A's README
-lists six official SDKs: Python, Go, JavaScript, Java, .NET and Rust. The Java SDK's client speaks JSON-RPC.
+lists five SDKs at v1.0.0: Python, Go, JavaScript, Java and .NET. The Java SDK's client speaks JSON-RPC.
 
-The addresses use plain `http`, because the traffic never leaves the host machine. A2A asks for TLS in production (its
+The addresses use plain `http`, because the traffic never leaves the host machine. A2A requires TLS in production (its
 section 7.1). If a later milestone moves an address off the host, that address needs TLS.
 
-ACE sends three HTTP headers with every request:
+The client sends three HTTP headers with every request:
 
 | Header | Value | Why |
 |---|---|---|
@@ -57,7 +58,7 @@ ACE sends three HTTP headers with every request:
 | `A2A-Extensions` | `tag:strgm-ai.com,2026:coding-agent-contract:1` | It switches the profile on. An agent whose card marks the extension `required` refuses a request without it |
 | `Authorization` | `Bearer <A2A_KEY>` | Section 6 |
 
-ACE also lists the URI in its message's `extensions`, so the message says which profile its content follows.
+The client also lists the URI in its message's `extensions`, so the message says which profile its content follows.
 [`examples/send-task.http`](examples/send-task.http) shows one whole request.
 
 ## 4. How ACE starts the agent
@@ -71,10 +72,10 @@ LABEL com.strgm-ai.agent.command='["java", "-jar", "/agent/coding-agent.jar"]'
 ```
 
 ACE reads the label from the sandbox API. It reads the label of the exact image that the sandbox runs, named by its
-digest: the hash that names one version of an image. The value must be a JSON
-list of one or more strings, within the sandbox API's limits for a command. Anything else ends the run with an agent
-failure, and the reason says so. The label gives the image's author no new power, since that author already controls
-everything that the sandbox runs.
+digest: the hash that names one version of an image. The value must be a JSON list of one or more strings. It holds at
+most 65,536 characters in all, the sandbox API's limit for a label's value. Each string must also be within the sandbox
+API's limits for a command. Anything else ends the run with an agent failure, and the failure detail says so. The label
+gives the image's author no new power, since that author already controls everything that the sandbox runs.
 
 ACE starts that command in the agent's own sandbox, with three environment variables:
 
@@ -84,10 +85,10 @@ ACE starts that command in the agent's own sandbox, with three environment varia
 | `A2A_URL` | The address where ACE reaches the agent's JSON-RPC endpoint, such as `http://127.0.0.1:49213/a2a` |
 | `A2A_KEY` | The key that the client sends with every request (section 6) |
 
-The agent serves JSON-RPC at the path `/a2a`, on `A2A_PORT`, on all of its sandbox's network interfaces. The sandbox
-service connects that port to the sandbox's inbound port: the one port of the sandbox that the host machine reaches. It
-opens only on the host's loopback address (127.0.0.1, which only programs on the same machine can use). The service
-chooses the port number on the host, so the agent can't know it. That's why ACE passes `A2A_URL`.
+The agent serves JSON-RPC at the path `/a2a`, on `A2A_PORT`, on all of its sandbox's network interfaces. ACE asks for
+`A2A_PORT` as the sandbox's inbound port: the one port of the sandbox that the host machine reaches. The sandbox service
+opens a port on the host's loopback address, which leads to it. Only programs on the same machine can use that address,
+127.0.0.1. The service chooses the port number on the host, so the agent can't know it. That's why ACE passes `A2A_URL`.
 
 The agent's own sandbox reaches only the recorded endpoint and the sandbox API, and every other connection is refused.
 Through the task sandbox's commands, the agent also reaches the hosts on that sandbox's allowlist (the hosts that it
@@ -110,7 +111,7 @@ JSON-RPC interface on a card, so a card with two could choose the address.
 
 Last, ACE sends two probes, both `GetTask` for a random id, so neither starts any work. The first has no key, and the
 second has a wrong key of the right form. ACE refuses an agent that doesn't answer both with 401. If the agent fails
-one of these steps, or isn't ready in time, the run ends with an agent failure. The reason says which step.
+one of these steps, or isn't ready in time, the run ends with an agent failure. The failure detail says which step.
 
 ## 6. The agent's key
 
@@ -129,7 +130,7 @@ key doesn't protect the agent from its own sandbox.
 
 ## 7. The task
 
-ACE calls `SendStreamingMessage` with one message. The message has one `data` part, of the media type
+The client calls `SendStreamingMessage` with one message. The message has one `data` part, of the media type
 `application/json`. Its content follows [`schemas/coding-task-1.0.json`](schemas/coding-task-1.0.json):
 
 | Field | What it holds |
@@ -167,9 +168,11 @@ prefix, so a recorder or a secret scanner can find it: `sbk_`, `rek_` and `a2ak_
 
 ## 9. Limits
 
-**Turns.** A turn is one request that the agent sends to the recorded endpoint, failed requests included. The endpoint
-counts the turns, so it counts every agent's turns the same way. After the last turn, the endpoint refuses every
-request; ACE's API defines that error. The agent then ends its task with LIMIT_REACHED (section 11).
+**Turns.** A turn is one request that the agent sends to a model through the recorded endpoint, failed requests
+included. A request for the list of models isn't a turn. The endpoint counts the turns, so it counts every agent's turns
+the same way. After the last turn, the endpoint refuses every request to a model. A refused request reaches no model,
+so it isn't a turn. The agent then ends its task with LIMIT_REACHED (section 11). ACE's API defines the refusal's error
+([#758](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation/issues/758)).
 
 **Time.** The agent's deadline is the moment when ACE sends the task, plus `time_limit_seconds`. Every other limit
 counts from that one moment:

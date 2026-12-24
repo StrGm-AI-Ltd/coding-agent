@@ -18,7 +18,7 @@
   },
   "$defs": {
     "Outcome": {
-      "description": "1.0: DONE ends COMPLETED; GAVE_UP and LIMIT_REACHED end REJECTED. Others are kept as is.",
+      "description": "1.0: DONE ends COMPLETED; GAVE_UP and LIMIT_REACHED end REJECTED. 64 hold any constant.",
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
       "examples": [
@@ -28,7 +28,7 @@
       ]
     },
     "Summary": {
-      "description": "What the agent did, in its own words: 1 to 20,000 characters. ACE never scores it.",
+      "description": "What the agent did, in its own words, never scored. The bound is about 3,000 words.",
       "type": "string",
       "minLength": 1,
       "maxLength": 20000,
