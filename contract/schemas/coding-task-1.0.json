@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:strgm-ai.com,2026:coding-agent-contract:1.0:coding-task",
+  "title": "A coding task, version 1.0",
+  "description": "The data part of the message that starts a task. Unknown fields are refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "correlation_id",
+    "statement",
+    "task_sandbox",
+    "model",
+    "limits"
+  ],
+  "properties": {
+    "correlation_id": {
+      "$ref": "#/$defs/CorrelationId"
+    },
+    "statement": {
+      "$ref": "#/$defs/Statement"
+    },
+    "task_sandbox": {
+      "description": "Where the agent's commands run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_address",
+        "sandbox_id",
+        "sandbox_key"
+      ],
+      "properties": {
+        "api_address": {
+          "$ref": "#/$defs/Address"
+        },
+        "sandbox_id": {
+          "$ref": "#/$defs/SandboxId"
+        },
+        "sandbox_key": {
+          "$ref": "#/$defs/SandboxKey"
+        }
+      },
+      "examples": [
+        {
+          "api_address": "http://host.sandbox.internal:8091",
+          "sandbox_id": "01a2a220-ff94-7d39-a9be-71552825a585",
+          "sandbox_key": "sbk_EXAMPLE-not-a-real-key-00000000000000000000"
+        }
+      ]
+    },
+    "model": {
+      "description": "The model, reached only through ACE's recorded endpoint, which is OpenAI-compatible.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint_address",
+        "name",
+        "context_limit_tokens",
+        "api_key"
+      ],
+      "properties": {
+        "endpoint_address": {
+          "$ref": "#/$defs/Address"
+        },
+        "name": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "context_limit_tokens": {
+          "$ref": "#/$defs/ContextLimitTokens"
+        },
+        "api_key": {
+          "$ref": "#/$defs/EndpointKey"
+        }
+      },
+      "examples": [
+        {
+          "endpoint_address": "http://host.sandbox.internal:8085/runs/01a2a220-faf8-72de-abb0-f23e17aadc59/v1",
+          "name": "Qwen3.8-27B",
+          "context_limit_tokens": 131072,
+          "api_key": "rek_EXAMPLE-not-a-real-key-00000000000000000000"
+        }
+      ]
+    },
+    "limits": {
+      "description": "The agent stops at the first limit it reaches, and ends its task with LIMIT_REACHED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_turns",
+        "time_limit_seconds"
+      ],
+      "properties": {
+        "max_turns": {
+          "$ref": "#/$defs/MaxTurns"
+        },
+        "time_limit_seconds": {
+          "$ref": "#/$defs/TimeLimitSeconds"
+        }
+      },
+      "examples": [
+        {
+          "max_turns": 200,
+          "time_limit_seconds": 3600
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "CorrelationId": {
+      "description": "The client's id for the task, which the agent may log. 128 hold any common id.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+      "examples": [
+        "01a2a220-faf8-72de-abb0-f23e17aadc59"
+      ]
+    },
+    "Statement": {
+      "description": "What the task asks for, in Markdown. The bound, about 50,000 tokens, leaves room in the context.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000,
+      "examples": [
+        "# Ledger balances\n\nAdd `Ledger.balance(accountId, date)`."
+      ]
+    },
+    "Address": {
+      "description": "An http or https address; plain http only on the host. 2,048 is the sitemaps URL bound.",
+      "type": "string",
+      "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$",
+      "maxLength": 2048,
+      "examples": [
+        "http://host.sandbox.internal:8091"
+      ]
+    },
+    "SandboxId": {
+      "description": "The task sandbox's id, a UUID in lowercase, as the sandbox API gives it.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "examples": [
+        "01a2a220-ff94-7d39-a9be-71552825a585"
+      ]
+    },
+    "SandboxKey": {
+      "description": "The sandbox contract's SandboxKey.secret, a bearer token for this sandbox only.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "examples": [
+        "sbk_EXAMPLE-not-a-real-key-00000000000000000000"
+      ],
+      "pattern": "^[A-Za-z0-9._~+/-]+=*$"
+    },
+    "ModelName": {
+      "description": "The model's name, as the endpoint lists it. The bound keeps the run's record small.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "examples": [
+        "Qwen3.8-27B"
+      ]
+    },
+    "ContextLimitTokens": {
+      "description": "The largest prompt that the model takes, in tokens. The bound is a judgment.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000,
+      "examples": [
+        131072
+      ]
+    },
+    "EndpointKey": {
+      "description": "This run's key for the endpoint, sent as Authorization: Bearer while the run is RUNNING.",
+      "type": "string",
+      "pattern": "^rek_[A-Za-z0-9_-]{43}$",
+      "examples": [
+        "rek_EXAMPLE-not-a-real-key-00000000000000000000"
+      ]
+    },
+    "MaxTurns": {
+      "description": "The most requests to a model. The bound is a judgment, beyond any realistic task.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "examples": [
+        200
+      ]
+    },
+    "TimeLimitSeconds": {
+      "description": "Seconds from ACE's send to the agent's deadline. At most 172,680: README section 9.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 172680,
+      "examples": [
+        3600
+      ]
+    }
+  }
+}

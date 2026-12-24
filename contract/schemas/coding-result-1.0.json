@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:strgm-ai.com,2026:coding-agent-contract:1.0:coding-result",
+  "title": "A coding task's result, version 1.0",
+  "description": "The data part of the result artifact. Unknown fields are accepted, for newer versions.",
+  "type": "object",
+  "required": [
+    "outcome",
+    "summary"
+  ],
+  "properties": {
+    "outcome": {
+      "$ref": "#/$defs/Outcome"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    }
+  },
+  "$defs": {
+    "Outcome": {
+      "description": "1.0: DONE ends COMPLETED; GAVE_UP and LIMIT_REACHED end REJECTED. 64 hold any constant.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+      "examples": [
+        "DONE",
+        "GAVE_UP",
+        "LIMIT_REACHED"
+      ]
+    },
+    "Summary": {
+      "description": "What the agent did, in its own words, never scored. The bound is about 3,000 words.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "examples": [
+        "Added Ledger.balance and four tests for it."
+      ]
+    }
+  }
+}

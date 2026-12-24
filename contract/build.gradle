@@ -1,0 +1,44 @@
+plugins {
+    id 'java-library'
+}
+
+// The contract's version comes from one place: the title of its README, "# The agent contract, version 1.0.0".
+// AgentContractTest checks that the extension's URI and the schemas' names agree with it.
+def titleVersion = file('README.md').readLines().first() =~ /version (\d+\.\d+\.\d+)$/
+if (!titleVersion.find()) {
+    throw new GradleException("README.md's title must end with 'version X.Y.Z'")
+}
+version = titleVersion.group(1)
+
+// The jar holds the README, the schemas and the examples: ACE serves them (HD56), and both sides test with them.
+// They sit under the package's path, so they can't clash with another jar's README.md or schemas/.
+tasks.named('processResources') {
+    from('.') {
+        include 'README.md', 'schemas/**', 'examples/**'
+        into 'com/strgmai/agent/contract'
+    }
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation platform('tools.jackson:jackson-bom:3.3.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testImplementation 'tools.jackson.core:jackson-databind'
+    testImplementation 'com.networknt:json-schema-validator:3.0.9'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Rebuilds the corrected copy of A2A's JSON Schema from two downloaded files, which src/test/resources/a2a/README.md
+// names: ./gradlew :coding-agent-contract:correctA2aSchema -Pa2aSchema=<a2a.json> -Pa2aProto=<a2a.proto>
+tasks.register('correctA2aSchema', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.strgmai.agent.contract.A2aSchemaCorrector'
+    // the two inputs resolve against the repository's root, where Gradle runs, or are absolute
+    args = [rootProject.file(findProperty('a2aSchema')), rootProject.file(findProperty('a2aProto')),
+            file('src/test/resources/a2a/a2a-1.0.json')]
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

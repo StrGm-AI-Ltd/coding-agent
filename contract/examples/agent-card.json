@@ -1,0 +1,66 @@
+{
+  "name": "StrGm AI coding agent",
+  "description": "Does a coding task in a sandbox, using a model through ACE's recorded endpoint.",
+  "supportedInterfaces": [
+    {
+      "url": "http://127.0.0.1:49213/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "provider": {
+    "organization": "StrGm AI Ltd",
+    "url": "https://strgm-ai.com"
+  },
+  "version": "0.1.0",
+  "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "tag:strgm-ai.com,2026:coding-agent-contract:1",
+        "description": "ACE's coding-agent contract, version 1",
+        "required": true,
+        "params": {
+          "versions": [
+            "1.0"
+          ]
+        }
+      }
+    ]
+  },
+  "securitySchemes": {
+    "aceKey": {
+      "httpAuthSecurityScheme": {
+        "scheme": "Bearer",
+        "description": "The key that ACE gives the agent in A2A_KEY"
+      }
+    }
+  },
+  "securityRequirements": [
+    {
+      "schemes": {
+        "aceKey": {
+          "list": []
+        }
+      }
+    }
+  ],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "coding-task",
+      "name": "Coding task",
+      "tags": [
+        "coding"
+      ],
+      "description": "Changes a workspace to meet a task's statement, then reports the outcome."
+    }
+  ]
+}

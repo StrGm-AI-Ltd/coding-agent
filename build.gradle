@@ -1,0 +1,18 @@
+allprojects {
+    // published artifacts take the group com.strgm-ai; Java packages stay com.strgmai
+    group = 'com.strgm-ai'
+}
+
+subprojects {
+    repositories {
+        mavenCentral()
+    }
+
+    plugins.withType(JavaPlugin).configureEach {
+        java {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(21)
+            }
+        }
+    }
+}

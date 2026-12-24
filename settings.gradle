@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'coding-agent'
+// The agent contract: its README, JSON Schemas and examples live in contract/, at the paths the plan gave them.
+// The artifact takes the profile's own name, coding-agent-contract.
+include 'coding-agent-contract'
+project(':coding-agent-contract').projectDir = file('contract')

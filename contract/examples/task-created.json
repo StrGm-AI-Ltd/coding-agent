@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "task": {
+      "id": "01a2a221-066a-76c3-9485-65ea175425b0",
+      "contextId": "01a2a221-066b-72b2-aac4-c8a1cd06e536",
+      "status": {
+        "state": "TASK_STATE_SUBMITTED",
+        "timestamp": "2026-12-23T09:00:03.060Z"
+      }
+    }
+  }
+}
