@@ -40,6 +40,16 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Rebuilds the corrected copy of A2A's JSON Schema from two downloaded files, which src/test/resources/a2a/README.md
+// names: ./gradlew :coding-agent-contract:correctA2aSchema -Pa2aSchema=<a2a.json> -Pa2aProto=<a2a.proto>
+tasks.register('correctA2aSchema', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.strgmai.agent.contract.A2aSchemaCorrector'
+    // the two inputs resolve against the repository's root, where Gradle runs, or are absolute
+    args = [rootProject.file(findProperty('a2aSchema')), rootProject.file(findProperty('a2aProto')),
+            file('src/test/resources/a2a/a2a-1.0.json')]
+}
+
 tasks.named('test') {
     useJUnitPlatform()
 }
