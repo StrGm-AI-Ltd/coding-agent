@@ -4,15 +4,18 @@ plugins {
 
 // The contract's version comes from one place: the title of its README, "# The agent contract, version 1.0.0".
 // AgentContractTest checks that the extension's URI and the schemas' names agree with it.
-version = (file('README.md').readLines().first() =~ /version (\d+\.\d+\.\d+)$/)[0][1]
+def titleVersion = file('README.md').readLines().first() =~ /version (\d+\.\d+\.\d+)$/
+if (!titleVersion.find()) {
+    throw new GradleException("README.md's title must end with 'version X.Y.Z'")
+}
+version = titleVersion.group(1)
 
-sourceSets {
-    main {
-        // the jar holds the README, the schemas and the examples: ACE serves them (HD56), and both sides test with them
-        resources {
-            srcDirs = ['.']
-            include 'README.md', 'schemas/**', 'examples/**'
-        }
+// The jar holds the README, the schemas and the examples: ACE serves them (HD56), and both sides test with them.
+// They sit under the package's path, so they can't clash with another jar's README.md or schemas/.
+tasks.named('processResources') {
+    from('.') {
+        include 'README.md', 'schemas/**', 'examples/**'
+        into 'com/strgmai/agent/contract'
     }
 }
 

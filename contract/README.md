@@ -325,11 +325,12 @@ says.
 |---|---|
 | [`examples/agent-card.json`](examples/agent-card.json) | An Agent Card that declares the profile, the binding and the key |
 | [`examples/send-task.http`](examples/send-task.http) | ACE's whole HTTP request that starts the task, with its headers |
-| [`examples/send-task.json`](examples/send-task.json) | The same request's body |
 | [`examples/task-created.json`](examples/task-created.json) | The stream's first event: the task |
 | [`examples/status-working.json`](examples/status-working.json) | A status update while the agent works |
 | [`examples/result-artifact.json`](examples/result-artifact.json) | The artifact that holds the result |
 | [`examples/status-completed.json`](examples/status-completed.json) | The final status |
+| [`examples/result-gave-up.json`](examples/result-gave-up.json) | The result of an agent that gave up |
+| [`examples/status-rejected.json`](examples/status-rejected.json) | The final status after GAVE_UP |
 
 `./gradlew build` checks every example. It checks each `data` part against its schema. It checks each A2A part
 against a corrected copy of A2A 1.0's JSON Schema, kept in [`src/test/resources/a2a`](src/test/resources/a2a) with
