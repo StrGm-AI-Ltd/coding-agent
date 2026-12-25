@@ -1,6 +1,6 @@
 # CI builds the project on every pull request and on main. The build checks the agent contract's examples against its
-# JSON Schemas, and against a corrected copy of A2A's JSON Schema. Each action is pinned by its commit, with its tag in a
-# comment.
+# JSON Schemas, and against a corrected copy of A2A's JSON Schema. Each action is pinned by its commit, with its tag
+# in a comment.
 # TODO(#2): add Codecov, PIT, CodeQL and NullAway with the agent's first code.
 name: CI
 
