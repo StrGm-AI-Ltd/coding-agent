@@ -1,0 +1,8 @@
+# Dependabot proposes updates to the commit pins of CI's actions, once a week. It also updates each pin's version
+# comment, because the comment is on the same line, as GitHub's "Supported ecosystems and repositories" page says.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
