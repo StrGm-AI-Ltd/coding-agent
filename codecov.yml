@@ -1,0 +1,10 @@
+# Codecov: each pull request's added and changed lines must be 90% covered (codecov/patch). JaCoCo's gate in the build
+# checks each module's coverage as a whole. JaCoCo's report leaves generated code out, so Codecov never sees it.
+coverage:
+  status:
+    patch:
+      default:
+        target: 90%
+    project: off
+comment:
+  layout: "condensed_header, diff, files"
