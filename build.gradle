@@ -1,8 +1,19 @@
+// The coverage gate below relies on how Gradle's JaCoCo plugin skips its tasks, which another Gradle version may
+// change. So the build stops on another version, until the upgrade proves the gate again
+// (StrGm-AI-Ltd/agent-sandbox#16)
+def gradleCheckedFor = '8.14.9'
+if (gradle.gradleVersion != gradleCheckedFor) {
+    throw new GradleException("Gradle changed from $gradleCheckedFor to ${gradle.gradleVersion}. " +
+            'Prove that the coverage gate still fails a module with an untested class, and passes ' +
+            'an empty module. Then update gradleCheckedFor (StrGm-AI-Ltd/agent-sandbox#16)')
+}
+
 // Coverage (the code conventions' §15.16): JaCoCo measures each module's tests, and `check` fails below 90% of lines
 // and 80% of branches. Generated code doesn't count: a class compiled from a source file under build/ is left out.
 // The agent's code isn't written yet, so the report holds no class until its first class. Nothing here is generated
 // yet either, but the rule stays, so that the three repositories keep one setup until the shared plugin.
-// TODO(StrGm-AI-Ltd/agent-sandbox#14): move this coverage setup, and CI's steps that send it, into one shared plugin
+// TODO(StrGm-AI-Ltd/agent-sandbox#14): move this coverage setup into a shared Gradle plugin, and CI's steps that
+// send it into a reusable workflow
 def coverageGate = [line: 0.90, branch: 0.80]
 
 allprojects {
@@ -15,8 +26,8 @@ subprojects {
         mavenCentral()
     }
 
-    // applied to every module here, outside the Java plugin's block below: applied inside it, JaCoCo's tasks
-    // didn't exist yet when the block configured them
+    // applied to every module here, outside the Java plugin's block below. Applied inside that block, the build
+    // fails: `check` can't find the gate's task, jacocoTestCoverageVerification
     apply plugin: 'jacoco'
     jacoco {
         toolVersion = '0.8.16'
@@ -48,23 +59,25 @@ subprojects {
                 fileTree(classesDir) { exclude generatedClassPatterns }
             }
         }
+        // the main source set's compilation writes the measured classes, so a task that reads them depends on it
+        measuredClasses.builtBy(sourceSets.main.output)
         tasks.named('test') {
             finalizedBy 'jacocoTestReport'
         }
-        tasks.withType(JacocoReport).configureEach {
+        // Gradle's JaCoCo plugin skips both tasks below when no execution data exists, as in a module without tests.
+        // setOnlyIf replaces every skip condition, so both run anyway, and an untested class counts as missed
+        tasks.withType(JacocoReportBase).configureEach {
             dependsOn 'test'
             classDirectories.setFrom(measuredClasses)
+            setOnlyIf('a module without tests is measured too') { true }
+        }
+        tasks.withType(JacocoReport).configureEach {
             reports {
                 xml.required = true
                 html.required = true
             }
         }
         tasks.withType(JacocoCoverageVerification).configureEach {
-            dependsOn 'test'
-            // a module without tests writes no execution data, and JaCoCo then skips its gate. So the gate runs
-            // anyway, and counts every line of an untested class as missed
-            setOnlyIf('the gate runs for a module without tests') { true }
-            classDirectories.setFrom(measuredClasses)
             violationRules {
                 rule {
                     limit {

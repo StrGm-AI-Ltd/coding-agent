@@ -19,6 +19,10 @@ report to Codecov. Its `codecov/patch` check needs 90% of each pull request's ne
 refuses a report that holds no class, so until the first class, CI posts `codecov/patch` as passing with Codecov's
 `empty-upload` command.
 
+The gate also runs for a module without tests, and counts each of its classes as missed.
+So once the agent has its first class, `./gradlew build -x test` fails the gate.
+`./gradlew assemble` is the build without tests. CI fails when a passing build wrote no coverage report.
+
 ## License
 
 The coding agent is source-available under [the Prosperity Public License 3.0.0](LICENSE.md). It isn't open source.

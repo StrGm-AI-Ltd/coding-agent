@@ -28,6 +28,9 @@ jobs:
       contents: read
       # Codecov's upload signs in with GitHub's OIDC token instead of a stored secret
       id-token: write
+    env:
+      # the Codecov CLI that both Codecov steps use: a release at least two weeks old, bumped by hand
+      CODECOV_CLI_VERSION: v11.3.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -36,6 +39,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew build
+      # TODO(StrGm-AI-Ltd/agent-sandbox#14): move the coverage steps into a reusable workflow, beside the build's
+      # shared plugin
       - name: Find whether the coverage reports hold a class
         id: coverage
         if: ${{ !cancelled() }}
@@ -48,20 +53,22 @@ jobs:
           else
             echo "reports=empty" >> "$GITHUB_OUTPUT"
           fi
+      # The build writes a report for every Java module, even one without tests or classes. So a missing report
+      # means that the report's path or task has changed
       - name: Fail when the build wrote no coverage report
         if: ${{ success() && steps.coverage.outputs.reports == 'missing' }}
         run: |
-          echo "::error::No JaCoCo report under */build/reports/jacoco/test/, so Codecov can't check this pull request"
+          echo "::error::No JaCoCo report, so Codecov can't check this commit: the report's path or task has changed"
           exit 1
       # A failed build still sends its coverage, so that Codecov shows what it missed. A pass is posted only for a
-      # passing build. Both steps pin the Codecov CLI that the action downloads to a release at least two weeks old
+      # passing build
       - name: Send the coverage to Codecov
         if: ${{ !cancelled() && steps.coverage.outputs.reports == 'measured' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
           fail_ci_if_error: true
-          version: v11.3.2
+          version: ${{ env.CODECOV_CLI_VERSION }}
       - name: Post codecov/patch as passing, since the agent has no main class yet
         if: ${{ success() && steps.coverage.outputs.reports == 'empty' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -70,4 +77,4 @@ jobs:
           force: true
           use_oidc: true
           fail_ci_if_error: true
-          version: v11.3.2
+          version: ${{ env.CODECOV_CLI_VERSION }}
