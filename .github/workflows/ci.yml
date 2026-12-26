@@ -1,8 +1,8 @@
 # CI builds the project on every pull request and on main. The build checks the agent contract's examples against its
 # JSON Schemas, and against a corrected copy of A2A's JSON Schema. Each action is pinned by its commit, with its tag
-# in a comment. The build sends JaCoCo's coverage report to Codecov, whose codecov/patch check gates each pull
-# request's new lines. Until the agent's first class, the report holds no class, which Codecov refuses without
-# posting its check. So until then, Codecov's empty-upload command posts codecov/patch as passing.
+# in a comment. CI sends JaCoCo's coverage report to Codecov, whose codecov/patch check gates each pull request's
+# new lines. Until the agent's first class, the report holds no class, which Codecov refuses. So until then,
+# Codecov's empty-upload command posts codecov/patch as passing.
 # TODO(#2): add PIT, CodeQL and NullAway with the agent's first code.
 name: CI
 
@@ -48,13 +48,21 @@ jobs:
           else
             echo "reports=empty" >> "$GITHUB_OUTPUT"
           fi
+      - name: Fail when the build wrote no coverage report
+        if: ${{ success() && steps.coverage.outputs.reports == 'missing' }}
+        run: |
+          echo "::error::No JaCoCo report under */build/reports/jacoco/test/, so Codecov can't check this pull request"
+          exit 1
+      # A failed build still sends its coverage, so that Codecov shows what it missed. A pass is posted only for a
+      # passing build. Both steps pin the Codecov CLI that the action downloads to a release at least two weeks old
       - name: Send the coverage to Codecov
         if: ${{ !cancelled() && steps.coverage.outputs.reports == 'measured' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
           fail_ci_if_error: true
-      - name: Post codecov/patch as passing, since no class is written yet
+          version: v11.3.2
+      - name: Post codecov/patch as passing, since the agent has no main class yet
         if: ${{ success() && steps.coverage.outputs.reports == 'empty' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -62,3 +70,4 @@ jobs:
           force: true
           use_oidc: true
           fail_ci_if_error: true
+          version: v11.3.2

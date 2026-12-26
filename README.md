@@ -11,6 +11,8 @@ How ACE gives this agent, or any other, a task and gets its result. It's a profi
 [`contract/README.md`](contract/README.md), with its JSON Schemas and examples. `./gradlew build` checks every example
 against the contract's schemas, and against a corrected copy of A2A's JSON Schema. It needs Java 21.
 
+## Build and coverage
+
 `./gradlew build` also runs JaCoCo's coverage gate: 90% of lines and 80% of branches. Generated code doesn't count,
 and the agent's code isn't written yet, so the gate measures nothing until its first class. CI sends the coverage
 report to Codecov. Its `codecov/patch` check needs 90% of each pull request's new and changed lines covered. Codecov
