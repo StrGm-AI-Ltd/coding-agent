@@ -1,3 +1,8 @@
+// Coverage (the code conventions' §15.16): JaCoCo measures each module's tests, and `check` fails below 90% of lines
+// and 80% of branches. Generated code doesn't count: a class compiled from a source file under build/ is left out.
+// The agent's code isn't written yet, so the report holds no class until its first class.
+def coverageGate = [line: 0.90, branch: 0.80]
+
 allprojects {
     // published artifacts take the group com.strgm-ai; Java packages stay com.strgmai
     group = 'com.strgm-ai'
@@ -8,11 +13,63 @@ subprojects {
         mavenCentral()
     }
 
+    // applied before a module's Java plugin, so that JaCoCo adds its tasks for the module's tests
+    apply plugin: 'jacoco'
+    jacoco {
+        toolVersion = '0.8.16'
+    }
+
     plugins.withType(JavaPlugin).configureEach {
         java {
             toolchain {
                 languageVersion = JavaLanguageVersion.of(21)
             }
+        }
+
+        // read when a coverage task runs, after any generator has written its sources
+        def measuredClasses = files {
+            def buildPath = layout.buildDirectory.get().asFile.toPath()
+            def generatedClassFiles = sourceSets.main.java.srcDirs
+                    .findAll { sourceDir -> sourceDir.toPath().startsWith(buildPath) }
+                    .collectMany { sourceDir ->
+                        fileTree(sourceDir).matching { include '**/*.java' }.collectMany { sourceFile ->
+                            def className = sourceDir.toPath().relativize(sourceFile.toPath()).toString() - '.java'
+                            [className + '.class', className + '$*.class']
+                        }
+                    }
+            sourceSets.main.output.classesDirs.collect { classesDir ->
+                fileTree(classesDir) { exclude generatedClassFiles }
+            }
+        }
+        tasks.named('test') {
+            finalizedBy 'jacocoTestReport'
+        }
+        tasks.withType(JacocoReport).configureEach {
+            dependsOn 'test'
+            classDirectories.setFrom(measuredClasses)
+            reports {
+                xml.required = true
+                html.required = true
+            }
+        }
+        tasks.withType(JacocoCoverageVerification).configureEach {
+            dependsOn 'test'
+            classDirectories.setFrom(measuredClasses)
+            violationRules {
+                rule {
+                    limit {
+                        counter = 'LINE'
+                        minimum = coverageGate.line
+                    }
+                    limit {
+                        counter = 'BRANCH'
+                        minimum = coverageGate.branch
+                    }
+                }
+            }
+        }
+        tasks.named('check') {
+            dependsOn 'jacocoTestCoverageVerification'
         }
     }
 }

@@ -1,7 +1,9 @@
 # CI builds the project on every pull request and on main. The build checks the agent contract's examples against its
 # JSON Schemas, and against a corrected copy of A2A's JSON Schema. Each action is pinned by its commit, with its tag
-# in a comment.
-# TODO(#2): add Codecov, PIT, CodeQL and NullAway with the agent's first code.
+# in a comment. The build sends JaCoCo's coverage report to Codecov, whose codecov/patch check gates each pull
+# request's new lines. Until the agent's first class, the report holds no class, which Codecov refuses without
+# posting its check. So until then, Codecov's empty-upload command posts codecov/patch as passing.
+# TODO(#2): add PIT, CodeQL and NullAway with the agent's first code.
 name: CI
 
 on:
@@ -22,6 +24,10 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Codecov's upload signs in with GitHub's OIDC token instead of a stored secret
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -30,3 +36,29 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew build
+      - name: Find whether the coverage reports hold a class
+        id: coverage
+        if: ${{ !cancelled() }}
+        run: |
+          reports=$(find . -path '*/build/reports/jacoco/test/jacocoTestReport.xml')
+          if [ -z "$reports" ]; then
+            echo "reports=missing" >> "$GITHUB_OUTPUT"
+          elif grep -q '<class ' $reports; then
+            echo "reports=measured" >> "$GITHUB_OUTPUT"
+          else
+            echo "reports=empty" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Send the coverage to Codecov
+        if: ${{ !cancelled() && steps.coverage.outputs.reports == 'measured' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          fail_ci_if_error: true
+      - name: Post codecov/patch as passing, since no class is written yet
+        if: ${{ success() && steps.coverage.outputs.reports == 'empty' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          run_command: empty-upload
+          force: true
+          use_oidc: true
+          fail_ci_if_error: true
